@@ -229,6 +229,7 @@
     git
     wget
     curl
+    gnumake
     openssl
     nvidia-vaapi-driver # Hardware video acceleration
   ];

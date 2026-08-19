@@ -58,6 +58,7 @@
     sox
     easyeffects
     yandex-music
+    audacity
 
     # Media
     yt-dlp

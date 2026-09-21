@@ -9,6 +9,10 @@
         sops
     ];
 
+    # ponytail: nixpkgs removed buildGo125Module, sops-nix master still uses it.
+    # Delete this overlay once upstream sops-nix moves to a newer Go builder.
+    nixpkgs.overlays = [ (final: prev: { buildGo125Module = final.buildGoModule; }) ];
+
     sops = {
         age.keyFile = "/var/lib/sops-nix/key.txt";
 

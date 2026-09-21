@@ -7,9 +7,10 @@
   ];
   nixpkgs.overlays = [ (import ../overlays/default.nix { inherit inputs; system = "x86_64-linux"; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  systemd.services.nix-daemon.environment = {
-    https_proxy = "socks5h://127.0.0.1:1080";
-  };
+  # Route nix-daemon fetches (cache, flake inputs) through v2ray. Off: direct.
+  # systemd.services.nix-daemon.environment = {
+  #   https_proxy = "socks5h://127.0.0.1:1080";
+  # };
 
   # ── Boot ──
   boot.loader.efi.canTouchEfiVariables = true;
@@ -125,6 +126,13 @@
   boot.extraModprobeConfig = ''
     options snd_hda_intel power_save=0
     options snd_ac97_codec power_save=0
+
+    # RTL8922AE (rtw89) firmware drops the link in power-save at strong signal
+    # (iwd: "Deauthentication event, reason: 4, from_ap: false"), then WPA3 PMF
+    # comeback (assoc status 30) makes the instant reconnect fail.
+    options rtw89_core disable_ps_mode=Y
+    # If drops persist, also disable PCIe ASPM on the wifi card:
+    # options rtw89_pci disable_aspm_l1=Y disable_aspm_l1ss=Y
   '';
 
   # ── Electron/Chromium Wayland support ──

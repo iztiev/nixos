@@ -46,5 +46,10 @@ Host 91.99.155.159 # (liquidland) Static websites for Dilcher GmbH
   IdentityFile ~/.ssh/id_dilcher
 Host localhost
   IdentityFile ~/.ssh/id_iztiev
+Host macbook
+  HostName 192.168.100.100
+  User iztiev
+  IdentityFile ~/.ssh/id_github
+  IdentitiesOnly yes
 Host *
   ServerAliveInterval 100

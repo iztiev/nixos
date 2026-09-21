@@ -74,8 +74,10 @@
         "permissions.default.desktop-notification" = 2;
         "permissions.default.geo" = 2;
 
-        # SOCKS5 proxy
-        "network.proxy.type" = 1;
+        # SOCKS5 proxy (v2ray). type 0 = off, 1 = use the manual settings below.
+        # Settings stay filled in so it is one click in Firefox's connection
+        # dialog, but user.js re-applies type 0 on every start; flip here to keep.
+        "network.proxy.type" = 0;
         "network.proxy.socks" = "127.0.0.1";
         "network.proxy.socks_port" = 1080;
         "network.proxy.socks_version" = 5;

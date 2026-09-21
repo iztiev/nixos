@@ -54,7 +54,7 @@ with lib;
     environment.systemPackages = with pkgs;
       [
         steam-run   # Run non-Steam games in Steam runtime environment
-        # lutris      # Open gaming platform for managing games from multiple sources. Disabled because it is shipped with defunct openldap v2.6.13
+        lutris      # Open gaming platform for managing games from multiple sources
         gamescope   # Wayland micro-compositor for better fullscreen support
         mangohud    # Gaming performance overlay
       ]

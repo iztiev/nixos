@@ -64,6 +64,24 @@ In UEFI setup (DEL/F2):
 
 Nothing else in the firmware needs to change for the rest of the install.
 
+### Automated: `install.sh` (does steps 2–5 for you)
+
+After booting the ISO:
+
+```bash
+sudo -i
+nmtui                                  # connect to WiFi
+bash <(curl -sL https://raw.githubusercontent.com/iztiev/nixos/main/install.sh)
+```
+
+The script clones the repo and checks both disk names against the hardware. It refuses to continue if
+either is missing, if both point at the same device, or if the Windows disk has no EFI partition. It then
+asks you to type the age key (shown as you type, so you can check it) and **verifies that it decrypts `secrets.yaml` before anything is wiped**. Type `WIPE`
+to run disko. It copies the repo, the key and the WiFi connection into `/mnt`, then runs `nixos-install`.
+Continue with step 6 after rebooting.
+
+The manual steps below do the same thing, for when you need to intervene.
+
 ### 2. Network, repo, check disk names
 
 ```bash

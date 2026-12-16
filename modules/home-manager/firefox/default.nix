@@ -67,7 +67,7 @@
         # Disable tab groups
         "browser.tabs.groups.enabled" = false;
 
-        # Use KDE file picker via XDG portal
+        # Use the desktop's file picker (KDE or COSMIC) via XDG portal
         "widget.use-xdg-desktop-portal.file-picker" = 1;
 
         # Block all notification and location permission requests

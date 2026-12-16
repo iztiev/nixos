@@ -2,7 +2,7 @@
 
 NixOS 25.11 flakes-based system configuration for host **rhea**.
 
-**Stack:** disko (GPT + ext4, unencrypted) · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · KDE Plasma 6 + SDDM · lanzaboote Secure Boot · nix-flatpak · Home Manager
+**Stack:** disko (GPT + ext4, unencrypted) · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · KDE Plasma 6 or COSMIC (one switch) · lanzaboote Secure Boot · nix-flatpak · Home Manager
 
 ---
 
@@ -18,7 +18,8 @@ modules/
   nixos/
     default.nix                 # Imports nvidia + desktop + secure-boot
     nvidia.nix                  # NVIDIA RTX 4080 Super, open module, Wayland vars
-    desktop.nix                 # KDE Plasma 6, SDDM (Wayland)
+    kde.nix                     # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
+    cosmic.nix                  # COSMIC + COSMIC Greeter (services.cosmic.enable)
     secure-boot.nix             # lanzaboote replaces systemd-boot
   home-manager/
     default.nix                 # Empty — reserved for shared HM modules
@@ -180,10 +181,26 @@ Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. I
 - **Black screen / no POST after enrollment:** Microsoft keys missing for the GPU option ROM. Clear CMOS to recover.
   `includeMicrosoftKeys` must stay `true`.
 - **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
-  If you add WiFi from the KDE applet, set *All users may connect* and store the password for all users, so it connects
-  before login (SSH/Tailscale) and not only after KWallet unlocks.
+  If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
+  before login (SSH/Tailscale), not only after your session starts.
 - **Windows entry missing:** the activation script looks for an EFI partition on `services.windows-vm.disk` (the Samsung, by-id).
   The firmware boot menu (F11/F8) also always offers *Windows Boot Manager*.
+
+---
+
+## Switching desktop (KDE ↔ COSMIC)
+
+In `nixos/configuration.nix`, enable exactly one (an assertion stops you from enabling both):
+
+```nix
+services.kde.enable = false;
+services.cosmic.enable = true;
+```
+
+Then `rebuild` and reboot. Everything KDE-specific is gated on `services.kde.enable`:
+Plasma, the login manager, the KDE portal, the KWin NVIDIA workaround, and the plasma-manager settings
+(theme, keyboard/mouse, panel, Konsole, display layout). With KDE off, none of it is installed.
+COSMIC settings (keyboard `us`/`ru` with Alt+Shift, mouse, display, dock) are set once in COSMIC Settings.
 
 ---
 
@@ -235,8 +252,8 @@ claude --version              # Claude Code available
 | Disk | disko: GPT, 2G ESP + ext4 root on Patriot NVMe (no encryption) |
 | CPU | AMD (KVM + microcode updates) |
 | GPU | NVIDIA RTX 4080 Super, open kernel module |
-| Desktop | KDE Plasma 6 (Wayland) |
-| Display manager | SDDM (Wayland) |
+| Desktop | KDE Plasma 6 or COSMIC (Wayland), chosen in `configuration.nix` |
+| Display manager | Plasma Login Manager (KDE) or COSMIC Greeter (COSMIC) |
 | Audio | PipeWire (ALSA + PulseAudio compat + 32-bit) |
 | Flatpak apps | Bitwarden, Slack, Telegram Desktop |
 | Font | Izosevka |

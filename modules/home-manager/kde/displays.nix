@@ -1,6 +1,6 @@
-{ ... }:
+{ lib, osConfig, ... }:
 
-{
+lib.mkIf osConfig.services.kde.enable {
   # Declaratively manage per-monitor display configuration
   home.file.".config/kwinoutputconfig.json" = {
     force = true;  # Overwrite the existing file

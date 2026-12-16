@@ -135,8 +135,11 @@
   # ── Electron/Chromium Wayland support ──
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
-  # ── Desktop Environment (KDE Plasma 6) ──
+  # ── Desktop Environment ──
+  # Enable exactly one. Everything KDE-related (system and home-manager) is
+  # gated on services.kde.enable; COSMIC on services.cosmic.enable.
   services.kde.enable = true;
+  services.cosmic.enable = false;
 
   # ── MTP (Meta Quest, Android file transfer) ──
   services.gvfs.enable = true;
@@ -160,11 +163,6 @@
   programs.ncalayer = {
     enable = true;
     installCerts = true;
-  };
-
-  xdg.portal = {                                                                                                                                                                                                                                                                                                                                               
-    enable = true;                                                                                                                                                                                                                                                                                                                                             
-    extraPortals = [ pkgs.kdePackages.xdg-desktop-portal-kde ];                                                                                                                                                                                                                                                                                                        
   };
 
   # ── Sops Configuration ──

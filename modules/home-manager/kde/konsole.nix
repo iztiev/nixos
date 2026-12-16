@@ -1,6 +1,6 @@
-{ ... }:
+{ lib, osConfig, ... }:
 
-{
+lib.mkIf osConfig.services.kde.enable {
   programs.konsole = {
     enable = true;
     defaultProfile = "Izosevka";

@@ -1,6 +1,6 @@
-{ ... }:
+{ lib, osConfig, ... }:
 
-{
+lib.mkIf osConfig.services.kde.enable {
   # ── KDE Plasma Configuration ──
   programs.plasma = {
     enable = true;

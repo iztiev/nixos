@@ -4,6 +4,7 @@
     ./python.nix
     ./vscodium.nix
     ./web.nix
+    ./desktop-entries.nix
   ];
 
   # Enable all by default

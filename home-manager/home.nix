@@ -1,4 +1,4 @@
-{ config, pkgs, inputs, ... }:
+{ config, pkgs, inputs, osConfig, ... }:
 {
   imports = [
     ../modules/home-manager
@@ -52,7 +52,8 @@
     dnsutils
 
     # Ofiice
-    libreoffice-qt
+    # Qt build pulls in KDE Frameworks integration: only with KDE
+    (if osConfig.services.kde.enable then libreoffice-qt else libreoffice)
 
     # Sound
     sox

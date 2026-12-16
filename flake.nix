@@ -10,6 +10,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    disko = {
+      url = "github:nix-community/disko/latest";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     lanzaboote = {
       url = "github:nix-community/lanzaboote";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -63,6 +68,8 @@
       modules = [
         { nixpkgs.hostPlatform = "x86_64-linux"; }
         ./nixos/hardware-configuration.nix
+        inputs.disko.nixosModules.disko
+        ./nixos/disko.nix
         ./nixos/configuration.nix
         ./modules/nixos
 

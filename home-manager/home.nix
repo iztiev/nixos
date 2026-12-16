@@ -78,16 +78,6 @@
       windows = "sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY windows-vm";
       ytd = "yt-dlp --cookies-from-browser firefox -f 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio' --merge-output-format mp4";
     };
-    initExtra = ''
-      rhea-ap() {
-        case "$1" in
-          start)   sudo nmcli device set wlan0 managed no  && sudo systemctl start hostapd.service ;;
-          stop)    sudo systemctl stop hostapd.service     && sudo nmcli device set wlan0 managed yes ;;
-          restart) sudo nmcli device set wlan0 managed no  && sudo systemctl restart hostapd.service ;;
-          *)       echo "Usage: rhea-ap {start|stop|restart}" ;;
-        esac
-      }
-    '';
   };
 
   # ── Keep Speakers Alive ──

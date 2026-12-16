@@ -135,7 +135,8 @@ in
 
     disk = mkOption {
       type = types.str;
-      default = "/dev/disk/by-id/nvme-Patriot_P400L_4000GB_P400LDDBA25050890007";
+      # Samsung SSD 980 1TB (EUI-64 0025_38DB_31A0_0CE3 as shown by Windows).
+      default = "/dev/disk/by-id/nvme-eui.002538db31a00ce3";
       description = "Block device containing the Windows installation. Use a /dev/disk/by-id/ path for stability across reboots.";
     };
 

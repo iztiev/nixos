@@ -2,7 +2,7 @@
 
 NixOS 25.11 flakes-based system configuration for host **rhea**.
 
-**Stack:** LUKS2 full-disk encryption · LVM · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · KDE Plasma 6 + SDDM · lanzaboote Secure Boot · nix-flatpak · Home Manager
+**Stack:** disko (GPT + ext4, unencrypted) · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · KDE Plasma 6 + SDDM · lanzaboote Secure Boot · nix-flatpak · Home Manager
 
 ---
 
@@ -12,7 +12,8 @@ NixOS 25.11 flakes-based system configuration for host **rhea**.
 flake.nix                       # All inputs + nixosConfigurations.rhea
 nixos/
   configuration.nix             # Core system config
-  hardware-configuration.nix    # Machine-specific (generated on target, not committed)
+  hardware-configuration.nix    # Kernel modules / CPU only (filesystems come from disko)
+  disko.nix                     # Disk layout of the Patriot NVMe (ESP + ext4 root)
 modules/
   nixos/
     default.nix                 # Imports nvidia + desktop + secure-boot
@@ -29,185 +30,134 @@ pkgs/default.nix                # Custom derivations (empty stub)
 
 ---
 
-## Fresh installation
+## Fresh installation (dual-boot with Windows on a separate SSD)
 
-### 1. Boot the installer
+| Disk | Model | Role |
+|---|---|---|
+| NixOS | Patriot P400L 4TB | **wiped** and reinstalled |
+| Windows 11 | Samsung SSD 980 1TB | left alone: own ESP, boots natively and in `windows-vm` |
 
-Download the NixOS 25.11 minimal ISO from <https://nixos.org/download/>, flash to USB, and boot in **UEFI mode** with Secure Boot **disabled** in firmware.
+The disk layout is declared in `nixos/disko.nix` (GPT: 2G ESP + ext4 root, no encryption). disko
+partitions the disk at install time and generates `fileSystems` for the running system, so there's
+nothing to hand-edit in `hardware-configuration.nix`.
+
+### 0. Before leaving Windows
+
+- **Back up the Patriot (D: "Data").** The whole disk gets wiped.
+- BitLocker on C: must be off or suspended, because the key change in step 6 would trigger recovery.
+  Check with `manage-bde -status C:` (admin). To suspend: `manage-bde -protectors -disable C: -RebootCount 0`,
+  then resume afterwards with `manage-bde -protectors -enable C:`.
+- Have the **age secret key** for sops (`AGE-SECRET-KEY-1…`) at hand (password manager / USB).
+  Without it there is no login: `users.mutableUsers = false` and the password comes from sops.
+- Flash the NixOS **minimal ISO** (unstable or 25.11, x86_64) to a USB stick (Rufus, dd mode).
+
+### 1. Firmware: put Secure Boot into Setup Mode
+
+In UEFI setup (DEL/F2):
+
+1. **Secure Boot → Key Management → Delete all Secure Boot variables / Reset to Setup Mode**
+   (on some boards you must first set *Secure Boot Mode* to *Custom*).
+   Do **not** choose "restore factory keys".
+2. Leave *Secure Boot* itself **enabled**. With no Platform Key the firmware is in Setup Mode and
+   enforces nothing, so the unsigned installer boots.
+3. Boot the USB stick in **UEFI** mode.
+
+Nothing else in the firmware needs to change for the rest of the install.
+
+### 2. Network, repo, check disk names
 
 ```bash
 sudo -i
+nmtui                                  # Activate a connection → your 5 GHz network
+# if nmtui is missing on your ISO: wpa_passphrase "SSID" "PASSWORD" > /etc/wpa_supplicant.conf && systemctl restart wpa_supplicant
+ping -c3 nixos.org
+nix-shell -p git                       # git isn't on the minimal ISO
+git clone https://github.com/iztiev/nixos /tmp/nixos
+
+ls -l /dev/disk/by-id/ | grep -e Patriot -e eui.002538db31a00ce3
 ```
 
-### 2. Partition the NVMe drive
+Both of these must exist, and point at different disks:
+
+| Path | Must be | Used by |
+|---|---|---|
+| `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `nixos/disko.nix` |
+| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `services.windows-vm.disk` (VM + Windows boot entry) |
+
+If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
+NVMe numbering (`nvme0n1`/`nvme1n1`) can swap between boots, so only the by-id names are reliable.
+
+### 3. Partition, format and mount with disko
 
 ```bash
-parted /dev/nvme0n1 -- mklabel gpt
-parted /dev/nvme0n1 -- mkpart ESP fat32 1MiB 2048MiB
-parted /dev/nvme0n1 -- set 1 esp on
-parted /dev/nvme0n1 -- mkpart primary 2048MiB 100%
+nix --experimental-features 'nix-command flakes' run github:nix-community/disko/latest -- \
+  --mode destroy,format,mount --flake /tmp/nixos#rhea
 ```
 
-### 3. LUKS2 encryption + LVM
+It asks for confirmation before wiping. Result: ESP on `/mnt/boot`, ext4 root on `/mnt`.
+
+### 4. Repo and sops key into the new system
 
 ```bash
-cryptsetup luksFormat --type luks2 /dev/nvme0n1p2
-cryptsetup luksOpen /dev/nvme0n1p2 cryptroot
+mkdir -p /mnt/home/iztiev /mnt/var/lib/sops-nix
+cp -a /tmp/nixos /mnt/home/iztiev/nixos
 
-pvcreate /dev/mapper/cryptroot
-vgcreate vg /dev/mapper/cryptroot
-lvcreate -L 32G -n swap vg
-lvcreate -l 100%FREE -n root vg
+# Carry the WiFi connection over, so the new system is online at first boot
+# (NetworkManager keyfiles work the same with the iwd backend used by the config)
+mkdir -p /mnt/etc/NetworkManager/system-connections
+cp /etc/NetworkManager/system-connections/*.nmconnection /mnt/etc/NetworkManager/system-connections/
+chmod 600 /mnt/etc/NetworkManager/system-connections/*
 
-mkfs.fat -F 32 -n BOOT /dev/nvme0n1p1
-mkfs.ext4 -L nixos /dev/vg/root
-mkswap -L swap /dev/vg/swap
+cat > /mnt/var/lib/sops-nix/key.txt    # paste AGE-SECRET-KEY-1…, then Ctrl-D
+chmod 600 /mnt/var/lib/sops-nix/key.txt
 ```
 
-### 4. Mount and generate hardware config
+### 5. Install
 
 ```bash
-mount /dev/vg/root /mnt
-mkdir -p /mnt/boot
-mount /dev/nvme0n1p1 /mnt/boot
-swapon /dev/vg/swap
-
-nixos-generate-config --root /mnt
+nixos-install --flake /mnt/home/iztiev/nixos#rhea --no-root-passwd
+nixos-enter --root /mnt -c 'chown -R iztiev:users /home/iztiev/nixos'
+reboot          # pull the USB stick
 ```
 
-Keep the generated `/mnt/etc/nixos/hardware-configuration.nix` — it contains your LUKS UUID.
+`--no-root-passwd`: root stays locked. Use `sudo` as `iztiev`, whose password comes from sops.
+If `flake.lock` was missing an input (e.g. `disko`), Nix adds it during the build. Commit the updated lock afterwards.
 
-### 5. Minimal first install (no flakes yet)
+### 6. First boot: Secure Boot happens automatically
 
-Edit `/mnt/etc/nixos/configuration.nix` to a minimal config so the system boots:
+Lanzaboote (`modules/nixos/secure-boot.nix`) handles it:
 
-```nix
-{ config, pkgs, ... }:
-{
-  imports = [ ./hardware-configuration.nix ];
+1. **Boot 1:** the unsigned boot entries start (Setup Mode). `generate-sb-keys` creates keys in `/var/lib/sbctl`,
+   `prepare-sb-auto-enroll` writes `PK/KEK/db.auth` (with Microsoft keys) to `/boot/loader/keys/auto`,
+   re-signs everything and **reboots automatically**.
+2. **Boot 2:** systemd-boot enrolls the keys into the firmware and Secure Boot is now enforcing.
 
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
-
-  boot.initrd.luks.devices."cryptroot".allowDiscards = true;
-  boot.initrd.luks.devices."cryptroot".bypassWorkqueues = true;
-
-  networking.hostName = "rhea";
-  networking.networkmanager.enable = true;
-
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
-
-  users.users.iztiev = {
-    isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" ];
-    initialPassword = "changeme";
-  };
-
-  environment.systemPackages = with pkgs; [ vim git ];
-  system.stateVersion = "25.11";
-}
-```
+Verify:
 
 ```bash
-nixos-install
-reboot
+sbctl status      # Setup Mode: Disabled, Secure Boot: Enabled, Vendor Keys: microsoft
+sbctl verify      # all files signed
+bootctl status
 ```
 
-Log in as `iztiev` and change your password:
+Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. It is signed by Microsoft, whose keys were enrolled.
 
-```bash
-passwd
-```
+> Back up `/var/lib/sbctl` (e.g. into your password manager / sops). With it, a future reinstall can
+> restore the same keys and skip the firmware reset.
 
-### 6. Set up sops-nix age key
+### Troubleshooting
 
-This repository uses sops-nix for secrets management. Before building the system, create the age key file:
-
-```bash
-# Create the sops-nix directory
-sudo mkdir -p /var/lib/sops-nix
-
-# Create the key file with your age secret key
-# Replace <YOUR_AGE_SECRET_KEY> with your actual age secret key
-sudo tee /var/lib/sops-nix/key.txt > /dev/null <<EOF
-<YOUR_AGE_SECRET_KEY>
-EOF
-
-# Set proper ownership and permissions
-sudo chown root:root /var/lib/sops-nix/key.txt
-sudo chmod 0600 /var/lib/sops-nix/key.txt
-```
-
-**Note:** If you don't have an age key yet, generate one with:
-```bash
-nix shell nixpkgs#age --command age-keygen
-```
-
-The public key will be printed to stdout. The private key is what goes in `/var/lib/sops-nix/key.txt`.
-
-**After the first rebuild:** The system will automatically copy this key to `/home/iztiev/.config/sops/age/keys.txt` with proper ownership and permissions for user-level sops operations.
-
-### 7. Clone this repo and switch to the flake config
-
-```bash
-sudo git clone https://github.com/iztiev/nixos /home/iztiev/nixos
-```
-
-Copy the generated hardware config into the repo:
-
-```bash
-sudo nixos-generate-config --show-hardware-config | sudo tee /home/iztiev/nixos/nixos/hardware-configuration.nix
-```
-
-Build and switch (lanzaboote is active in this config — see **Secure Boot setup** below before running):
-
-```bash
-sudo nixos-rebuild switch --flake /home/iztiev/nixos#rhea
-```
-
----
-
-## Secure Boot setup
-
-Secure Boot is enabled by default via `modules/nixos/secure-boot.nix`. Before the first flake build you must generate signing keys, otherwise lanzaboote will fail.
-
-### Generate keys (once, on the target machine)
-
-```bash
-sudo nix run nixpkgs#sbctl create-keys
-```
-
-Keys are stored in `/var/lib/sbctl/`. Now rebuild:
-
-```bash
-sudo nixos-rebuild switch --flake /etc/nixos#rhea
-```
-
-Verify all EFI files are signed:
-
-```bash
-sudo sbctl verify
-```
-
-### Enroll keys in firmware
-
-1. Reboot into UEFI/BIOS (usually DEL or F2 during POST)
-2. Navigate to **Secure Boot** → enter **Setup Mode** (clear existing keys)
-3. Save and exit — boot back into NixOS
-4. Enroll your keys plus Microsoft's keys (required for NVIDIA VBIOS compatibility):
-
-```bash
-sudo sbctl enroll-keys --microsoft
-```
-
-5. Reboot and verify:
-
-```bash
-sudo bootctl status    # Secure Boot: enabled
-sudo sbctl status      # Setup Mode: Disabled, Secure Boot: Enabled
-```
-
-Every subsequent `nixos-rebuild switch` automatically signs new EFI files.
+- **No login / wrong password:** the age key was missing or wrong. Boot an older generation or the ISO,
+  fix `/var/lib/sops-nix/key.txt`, rebuild.
+- **Keys never enrolled** (`sbctl status` shows Setup Mode: Enabled + Secure Boot: Disabled after two boots):
+  firmware wasn't in Setup Mode. Reset to Setup Mode in firmware and reboot; systemd-boot enrolls on that boot.
+- **Black screen / no POST after enrollment:** Microsoft keys missing for the GPU option ROM. Clear CMOS to recover.
+  `includeMicrosoftKeys` must stay `true`.
+- **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
+  If you add WiFi from the KDE applet, set *All users may connect* and store the password for all users, so it connects
+  before login (SSH/Tailscale) and not only after KWallet unlocks.
+- **Windows entry missing:** the activation script looks for an EFI partition on `services.windows-vm.disk` (the Samsung, by-id).
+  The firmware boot menu (F11/F8) also always offers *Windows Boot Manager*.
 
 ---
 
@@ -216,18 +166,18 @@ Every subsequent `nixos-rebuild switch` automatically signs new EFI files.
 ```bash
 # Rebuild and activate
 rebuild
-# (alias for: sudo nixos-rebuild switch --flake /etc/nixos#rhea)
+# (alias for: sudo nixos-rebuild switch --flake ~/nixos#rhea)
 
 # Update all flake inputs
 update
-# (alias for: nix flake update --flake /etc/nixos)
+# (alias for: nix flake update --flake ~/nixos)
 # Then rebuild to apply
 
 # Test a config change without making it permanent across reboots
-sudo nixos-rebuild test --flake /etc/nixos#rhea
+sudo nixos-rebuild test --flake ~/nixos#rhea
 
 # Roll back to the previous generation
-sudo nixos-rebuild switch --flake /etc/nixos#rhea --rollback
+sudo nixos-rebuild switch --flake ~/nixos#rhea --rollback
 
 # List all generations
 sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
@@ -241,7 +191,7 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 nvidia-smi                    # NVIDIA driver loaded
 echo $XDG_SESSION_TYPE        # wayland
 sudo bootctl status           # Secure Boot: enabled
-lsblk                         # cryptroot LUKS device visible
+lsblk -f                      # nvme ESP (vfat) + root (ext4)
 flatpak list                  # Bitwarden, Slack, Telegram Desktop
 fc-list | grep Izosevka       # Izosevka font present
 claude --version              # Claude Code available
@@ -256,7 +206,7 @@ claude --version              # Claude Code available
 | Component | Detail |
 |---|---|
 | Bootloader | lanzaboote (Secure Boot, signed EFI per generation) |
-| Encryption | LUKS2 + LVM on NVMe |
+| Disk | disko: GPT, 2G ESP + ext4 root on Patriot NVMe (no encryption) |
 | CPU | AMD (KVM + microcode updates) |
 | GPU | NVIDIA RTX 4080 Super, open kernel module |
 | Desktop | KDE Plasma 6 (Wayland) |

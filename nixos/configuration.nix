@@ -24,42 +24,36 @@
   # Use latest kernel
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # Disable disk swap (partition kept for future re-enable)
+  # No disk swap: RAM compression (zram) instead
   swapDevices = lib.mkForce [];
-
-  # RAM compression (zram) as lightweight swap alternative
   zramSwap.enable = true;
+
+  # Weekly TRIM for the NVMe SSDs
+  services.fstrim.enable = true;
 
   # Simagic force feedback wheel driver (Alpha EVO Pro)
   services.simagic-ff.enable = false;
-
-  # LUKS tuning for NVMe SSDs
-  boot.initrd.luks.devices."cryptroot".device = "/dev/disk/by-uuid/2029b089-eab2-4923-95ef-b94b757f5f74";
-  boot.initrd.luks.devices."cryptroot".allowDiscards = true;
-  boot.initrd.luks.devices."cryptroot".bypassWorkqueues = true;
 
   # AMD CPU
   boot.kernelModules = [ "kvm-amd" ];
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
   hardware.cpu.amd.updateMicrocode = true;
 
-  # ── WiFi Hotspot ──
-  services.wifi-hotspot = {
-    enable = false;
-    ssid = "rhea-ap";
-    passphraseFile = config.sops.secrets.wifi-passphrase.path;
-    # wifiInterface = "wlan0";    # default
-    # ethernetInterface = "enp7s0"; # default
-    # subnetPrefix = "192.168.4";   # default → 192.168.4.0/24
-  };
+  # ── Proxy ──
+  # Off: to be replaced by xray (VLESS + Reality) after reinstall.
+  services.v2ray-custom.enable = false;
 
   # ── Networking ──
   networking.hostName = "rhea";
   networking.networkmanager.enable = true;
+  # Primary uplink is WiFi (5 GHz) on the onboard RTL8922AE (rtw89 driver,
+  # firmware from linux-firmware via hardware.enableRedistributableFirmware).
   networking.networkmanager.wifi.backend = "iwd";  # Use iwd backend
   networking.wireless.enable = false;  # Disable wpa_supplicant
-  # Disable WiFi by blacklisting common WiFi kernel modules
-  boot.blacklistedKernelModules = [ "iwlwifi" "iwlmvm" "ath9k" "ath10k" "rtw88" "mt76" ];
+  # Kazakhstan regulatory domain: unlocks the correct 5 GHz channels / tx power
+  # instead of the conservative "world" (00) domain before an AP is seen.
+  # (cfg80211 ieee80211_regdom=KZ is set in boot.extraModprobeConfig below.)
+  hardware.wirelessRegulatoryDatabase = true;
 
   # ── Tailscale ──
   services.tailscale.enable = true;
@@ -131,6 +125,9 @@
     # (iwd: "Deauthentication event, reason: 4, from_ap: false"), then WPA3 PMF
     # comeback (assoc status 30) makes the instant reconnect fail.
     options rtw89_core disable_ps_mode=Y
+
+    # Kazakhstan regulatory domain for 5 GHz channels / tx power
+    options cfg80211 ieee80211_regdom=KZ
     # If drops persist, also disable PCIe ASPM on the wifi card:
     # options rtw89_pci disable_aspm_l1=Y disable_aspm_l1ss=Y
   '';
@@ -151,7 +148,7 @@
   # ── Flatpak ──
   services.flatpak.enable = false;
 
-  # ── Windows VM (raw disk passthrough from Patriot P400L NVMe) ──
+  # ── Windows VM (raw disk passthrough from Samsung SSD 980 1TB) ──
   services.windows-vm.enable = true;
 
   # ── WoeUSB ──

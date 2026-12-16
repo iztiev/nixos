@@ -1,12 +1,8 @@
 { config, pkgs, lib, ... }:
 {
-  options.services.v2ray-custom.extraConfigFiles = lib.mkOption {
-    type = lib.types.listOf lib.types.path;
-    default = [];
-    description = "Additional v2ray JSON config files merged at startup (e.g. transparent proxy inbounds).";
-  };
+  options.services.v2ray-custom.enable = lib.mkEnableOption "v2ray VMess proxy (SOCKS on :1080)";
 
-  config = {
+  config = lib.mkIf config.services.v2ray-custom.enable {
     # Install v2ray package
     environment.systemPackages = with pkgs; [ v2ray ];
 
@@ -171,13 +167,7 @@
         Type = "simple";
         User = "v2ray";
         Group = "v2ray";
-        ExecStart =
-          let
-            allConfigs = [ config.sops.templates."v2ray-config.json".path ]
-              ++ config.services.v2ray-custom.extraConfigFiles;
-            configArgs = lib.concatMapStringsSep " " (f: "-c ${f}") allConfigs;
-          in
-          "${pkgs.v2ray}/bin/v2ray run ${configArgs}";
+        ExecStart = "${pkgs.v2ray}/bin/v2ray run -c ${config.sops.templates."v2ray-config.json".path}";
         Restart = "on-failure";
         RestartSec = "5s";
 

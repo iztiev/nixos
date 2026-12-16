@@ -10,17 +10,14 @@ let
     "applications:chromium-browser.desktop"
   ];
 
-  # Desktop entries for these live in ../development/desktop-entries.nix
-  ideLaunchers =
-    lib.optional cfg.python.enable "applications:pycharm.desktop"
-    ++ lib.optional cfg.web.enable "applications:webstorm.desktop"
-    ++ lib.optional cfg.go.enable "applications:goland.desktop";
+  editorLaunchers =
+    lib.optional cfg.zed.enable "applications:dev.zed.Zed.desktop";
 
   panelWidgets = [
     { kickoff = {}; }
     {
       iconTasks = {
-        launchers = baseLaunchers ++ ideLaunchers;
+        launchers = baseLaunchers ++ editorLaunchers;
         behavior = {
           grouping.method = "none";
           middleClickAction = "close";

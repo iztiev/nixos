@@ -264,6 +264,6 @@ claude --version              # Claude Code available
 | Category | Packages |
 |---|---|
 | Browsers | Firefox (uBlock Origin + Stylus), Chromium |
-| Development | Claude Code, PyCharm, WebStorm |
+| Development | Claude Code, Zed, VSCodium |
 | Utilities | htop, ripgrep, fd, unzip |
 | Shell | Bash + completion, `rebuild` / `update` aliases |

@@ -4,7 +4,7 @@
     ./python.nix
     ./vscodium.nix
     ./web.nix
-    ./desktop-entries.nix
+    ./zed.nix
   ];
 
   # Enable all by default
@@ -12,6 +12,7 @@
   development.python.enable = true;
   development.vscodium.enable = true;
   development.web.enable = true;
+  development.zed.enable = true;
 
   home.packages = with pkgs; [
     claude-code

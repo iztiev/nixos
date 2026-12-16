@@ -11,7 +11,7 @@
   home.sessionVariables = {
     # EDITOR = "nano";
     # VISUAL = "code";
-    # Fix cursor size in XWayland apps (PyCharm, WebStorm, etc.)
+    # Fix cursor size in XWayland apps
     XCURSOR_SIZE = "24";  # Standard cursor size (24 or 32 typical)
     # Disable SSH agent to prevent key caching
     SSH_AUTH_SOCK = "";

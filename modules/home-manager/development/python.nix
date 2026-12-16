@@ -6,7 +6,6 @@
       python314
       python314Packages.virtualenv
       uv
-      jetbrains.pycharm
     ];
   };
 }

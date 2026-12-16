@@ -112,6 +112,14 @@ cat > /mnt/var/lib/sops-nix/key.txt    # paste AGE-SECRET-KEY-1…, then Ctrl-D
 chmod 600 /mnt/var/lib/sops-nix/key.txt
 ```
 
+**Check the key before installing.** A wrong key means no login: root is locked and your password comes from sops.
+
+```bash
+nix-shell -p sops --run 'SOPS_AGE_KEY_FILE=/mnt/var/lib/sops-nix/key.txt sops -d --extract "[\"iztiev-password\"]" /tmp/nixos/secrets.yaml >/dev/null && echo KEY OK'
+```
+
+It must print `KEY OK`. If it doesn't, re-paste the key (watch for a missing `AGE-SECRET-KEY-1` prefix or trailing characters).
+
 ### 5. Install
 
 ```bash

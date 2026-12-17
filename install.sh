@@ -4,7 +4,7 @@
 # Prerequisites: booted the ISO in UEFI mode (Secure Boot in Setup Mode) and
 # connected to the network (`nmtui`). Then, as root:
 #
-#   bash <(curl -sL https://raw.githubusercontent.com/iztiev/nixos/main/install.sh)
+#   bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
 #
 # What it does, in order (nothing is wiped until step 4):
 #   1. clones this repo to /tmp/nixos

@@ -84,8 +84,11 @@ After booting the ISO:
 ```bash
 sudo -i
 nmtui                                  # connect to WiFi
-bash <(curl -sL https://raw.githubusercontent.com/iztiev/nixos/main/install.sh)
+bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
 ```
+
+`iztiev.dev/nixos/install.sh` redirects to the script on GitHub. If it's unreachable, use
+`https://raw.githubusercontent.com/iztiev/nixos/main/install.sh` directly.
 
 The script clones the repo and checks both disk names against the hardware. It refuses to continue if
 either is missing, if both point at the same device, or if the Windows disk has no EFI partition. It then

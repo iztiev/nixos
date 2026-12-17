@@ -116,7 +116,6 @@ fi
 # ── 6. Install ───────────────────────────────────────────────────────────────
 step "nixos-install (this takes a while)"
 nixos-install --flake "/mnt/home/$USER_NAME/nixos#$HOST" --no-root-passwd
-nixos-enter --root /mnt -c "chown -R $USER_NAME:users /home/$USER_NAME/nixos"
 
 step "Done"
 cat <<EOF

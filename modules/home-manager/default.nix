@@ -5,6 +5,6 @@
     ./firefox/default.nix
     ./kde/default.nix
     ./ssh/default.nix
-    # ./sops.nix
+    ./secrets-links.nix
   ];
 }

@@ -1,4 +1,4 @@
-{ pkgs, ... }: {
+{ pkgs, osConfig, ... }: {
   imports = [
     ./go.nix
     ./python.nix
@@ -25,9 +25,9 @@
   # ── Git ──
   programs.git = {
     enable = true;
-    # user.email is set via sops template at ~/.config/git/config-email
+    # user.email comes from the sops template /run/secrets/rendered/gitconfig-email
     includes = [
-      { path = "~/.config/git/config-email"; }
+      { path = osConfig.sops.templates."gitconfig-email".path; }
     ];
     settings = {
       user.name = "Timur Izmagambetov";

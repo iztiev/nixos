@@ -168,7 +168,7 @@
   # ── Sops Configuration ──
   sops.secrets.iztiev-password.neededForUsers = true;
 
-  # Copy sops age key to user directory for home-manager sops access
+  # Copy sops age key to ~/.config/sops/age, so the sops CLI works as iztiev
   systemd.services.copy-sops-key-to-user = {
     description = "Copy sops age key to iztiev user directory";
     wantedBy = [ "multi-user.target" ];
@@ -183,17 +183,11 @@
       SYSTEM_KEY_FILE="/var/lib/sops-nix/key.txt"
 
       if [ -f "$SYSTEM_KEY_FILE" ]; then
-        # Create directory if it doesn't exist
-        mkdir -p "$USER_SOPS_DIR"
-
-        # Copy the key file
-        cp "$SYSTEM_KEY_FILE" "$USER_KEY_FILE"
-
-        # Set ownership and permissions
-        chown iztiev:users "$USER_SOPS_DIR"
-        chown iztiev:users "$USER_KEY_FILE"
-        chmod 0700 "$USER_SOPS_DIR"
-        chmod 0600 "$USER_KEY_FILE"
+        # Create every level as iztiev: a plain `mkdir -p` would leave
+        # ~/.config owned by root on a fresh install and break Home Manager.
+        install -d -o iztiev -g users -m 0755 /home/iztiev/.config
+        install -d -o iztiev -g users -m 0700 /home/iztiev/.config/sops "$USER_SOPS_DIR"
+        install -o iztiev -g users -m 0600 "$SYSTEM_KEY_FILE" "$USER_KEY_FILE"
 
         echo "Sops key copied to user directory"
       else
@@ -210,6 +204,11 @@
     hashedPasswordFile = config.sops.secrets.iztiev-password.path;
     extraGroups = [ "networkmanager" "wheel" "input" "video" ];
   };
+
+  # ~/nixos belongs to iztiev. The installer copies it in as root, and
+  # `sudo nixos-rebuild` can leave root-owned files in it (e.g. flake.lock).
+  # Z = recursive chown at every boot; "-" keeps the files' modes.
+  systemd.tmpfiles.rules = [ "Z /home/iztiev/nixos - iztiev users -" ];
 
   # ── SSH (local network access) ──
   services.openssh = {

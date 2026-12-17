@@ -155,11 +155,11 @@ It must print `KEY OK`. If it doesn't, re-paste the key (watch for a missing `AG
 
 ```bash
 nixos-install --flake /mnt/home/iztiev/nixos#rhea --no-root-passwd
-nixos-enter --root /mnt -c 'chown -R iztiev:users /home/iztiev/nixos'
 reboot          # pull the USB stick
 ```
 
 `--no-root-passwd`: root stays locked. Use `sudo` as `iztiev`, whose password comes from sops.
+`~/nixos` is copied in as root; a tmpfiles rule in the config gives it to `iztiev` at every boot.
 If `flake.lock` was missing an input (e.g. `disko`), Nix adds it during the build. Commit the updated lock afterwards.
 
 ### 6. First boot: Secure Boot happens automatically

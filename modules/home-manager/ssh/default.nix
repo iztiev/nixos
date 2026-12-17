@@ -17,14 +17,12 @@
     Unit.RefuseManualStart = true;
   };
 
-  # ── SSH Directory Permissions ──
-  # Ensure ~/.ssh directory has correct permissions (700) for SSH to work properly
-  # sops-nix creates this directory when placing SSH keys, but with incorrect permissions
-  home.activation.fixSshPermissions = config.lib.dag.entryBefore ["writeBoundary"] ''
-    if [ -d "$HOME/.ssh" ]; then
-      $DRY_RUN_CMD chmod 700 "$HOME/.ssh"
-      echo "Fixed ~/.ssh directory permissions to 700"
-    fi
+  # ── SSH Directory ──
+  # Create ~/.ssh with mode 700 before Home Manager links files into it
+  # (it would otherwise create it with 755). Also tightens an existing one.
+  home.activation.sshDir = config.lib.dag.entryBefore ["writeBoundary"] ''
+    $DRY_RUN_CMD install -d -m 700 "$HOME/.ssh"
+    $DRY_RUN_CMD chmod 700 "$HOME/.ssh"
   '';
 
   # ── SSH Public Keys with Secret Emails ──

@@ -13,6 +13,10 @@
     # Delete this overlay once upstream sops-nix moves to a newer Go builder.
     nixpkgs.overlays = [ (final: prev: { buildGo125Module = final.buildGoModule; }) ];
 
+    # No secret or template here may set `path` under /home/iztiev. sops-nix runs
+    # as root before Home Manager, and would create missing parents (~/.ssh,
+    # ~/.config, ...) owned by root. Everything stays in /run/secrets, and
+    # modules/home-manager/secrets-links.nix links it into $HOME as iztiev.
     sops = {
         age.keyFile = "/var/lib/sops-nix/key.txt";
 
@@ -51,37 +55,31 @@
                 mode = "0400";
             };
             "private_keys/id_dilcher" = {
-                path = "/home/iztiev/.ssh/id_dilcher";
                 owner = "iztiev";
                 mode = "0400";
             };
             "private_keys/id_github" = {
-                path = "/home/iztiev/.ssh/id_github";
                 owner = "iztiev";
                 mode = "0400";
             };
             "private_keys/id_hetzner" = {
-                path = "/home/iztiev/.ssh/id_hetzner";
                 owner = "iztiev";
                 mode = "0400";
             };
             "private_keys/id_iztiev" = {
-                path = "/home/iztiev/.ssh/id_iztiev";
                 owner = "iztiev";
                 mode = "0400";
             };
             "private_keys/id_megahost" = {
-                path = "/home/iztiev/.ssh/id_megahost";
                 owner = "iztiev";
                 mode = "0400";
             };
         };
 
-        # Create git config file with secret email using template
+        # Git config include with the secret email (read by programs.git.includes)
         templates."gitconfig-email" = {
             owner = "iztiev";
             mode = "0400";
-            path = "/home/iztiev/.config/git/config-email";
             content = ''
                 [user]
                     email = ${config.sops.placeholder.email-gmail}
@@ -92,7 +90,6 @@
         templates."netrc" = {
             owner = "iztiev";
             mode = "0600";
-            path = "/home/iztiev/.netrc";
             content = ''
                 machine nexus.env.liquidvu.com
                 	login ${config.sops.placeholder.nexus-login}
@@ -104,7 +101,6 @@
         templates."npmrc" = {
             owner = "iztiev";
             mode = "0600";
-            path = "/home/iztiev/.npmrc";
             content = ''
                 registry=https://nexus.env.liquidvu.com/repository/npm-all/
                 email=${config.sops.placeholder.email-work}
@@ -117,7 +113,6 @@
         templates."pip-conf" = {
             owner = "iztiev";
             mode = "0600";
-            path = "/home/iztiev/.config/pip/pip.conf";
             content = ''
                 [global]
                 index = https://nexus.env.liquidvu.com/repository/pypi-all/pypi

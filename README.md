@@ -116,7 +116,7 @@ Both of these must exist, and point at different disks:
 | Path | Must be | Used by |
 |---|---|---|
 | `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `nixos/disko.nix` |
-| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `boot.windowsDisk` (Windows boot entry) |
+| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `WIN_DISK` in `install.sh` (kept, never wiped) |
 
 If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
 NVMe numbering (`nvme0n1`/`nvme1n1`) can swap between boots, so only the by-id names are reliable.
@@ -183,7 +183,9 @@ sbctl verify      # all files signed
 bootctl status
 ```
 
-Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. It is signed by Microsoft, whose keys were enrolled.
+Windows is not listed in the systemd-boot menu by design. Boot it from the firmware boot menu (F12 on this
+Gigabyte board) → *Windows Boot Manager*. Pick it once to confirm it still boots: it is signed by Microsoft,
+whose keys were enrolled.
 
 > Back up `/var/lib/sbctl` (e.g. into your password manager / sops). With it, a future reinstall can
 > restore the same keys and skip the firmware reset.
@@ -201,8 +203,8 @@ Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. I
 - **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
   If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
   before login (SSH/Tailscale), not only after your session starts.
-- **Windows entry missing:** the activation script looks for an EFI partition on `boot.windowsDisk` (the Samsung, by-id).
-  The firmware boot menu (F12 on this Gigabyte board) also always offers *Windows Boot Manager*.
+- **Booting Windows:** use the firmware boot menu (F12 on this Gigabyte board) → *Windows Boot Manager*. NixOS
+  deliberately adds no Windows entry to systemd-boot; Windows boots from its own ESP on the Samsung.
 
 ---
 

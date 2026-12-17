@@ -159,7 +159,7 @@ reboot          # pull the USB stick
 ```
 
 `--no-root-passwd`: root stays locked. Use `sudo` as `iztiev`, whose password comes from sops.
-`~/nixos` is copied in as root; a tmpfiles rule in the config gives it to `iztiev` at every boot.
+`~/nixos` is copied in as root; an activation script in the config gives it to `iztiev` (already during the install, then at every boot and switch).
 If `flake.lock` was missing an input (e.g. `disko`), Nix adds it during the build. Commit the updated lock afterwards.
 
 ### 6. First boot: Secure Boot happens automatically

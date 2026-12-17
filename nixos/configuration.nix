@@ -207,8 +207,20 @@
 
   # ~/nixos belongs to iztiev. The installer copies it in as root, and
   # `sudo nixos-rebuild` can leave root-owned files in it (e.g. flake.lock).
-  # Z = recursive chown at every boot; "-" keeps the files' modes.
-  systemd.tmpfiles.rules = [ "Z /home/iztiev/nixos - iztiev users -" ];
+  # Runs at every activation: during nixos-install, at boot and on switch.
+  # (A tmpfiles Z rule can't do this: it refuses a root-owned dir inside a
+  # user-owned one as an "unsafe path transition".) find doesn't follow
+  # symlinks and chown -h changes links themselves, so nothing outside moves.
+  system.activationScripts.nixosRepoOwner = {
+    deps = [ "users" ];
+    text = ''
+      if [ -d /home/iztiev/nixos ]; then
+        ${pkgs.findutils}/bin/find /home/iztiev/nixos \
+          \( ! -user iztiev -o ! -group users \) \
+          -exec ${pkgs.coreutils}/bin/chown -h iztiev:users {} +
+      fi
+    '';
+  };
 
   # ── SSH (local network access) ──
   services.openssh = {

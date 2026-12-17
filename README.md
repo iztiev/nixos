@@ -54,16 +54,28 @@ nothing to hand-edit in `hardware-configuration.nix`.
 
 ### 1. Firmware: put Secure Boot into Setup Mode
 
-In UEFI setup (DEL/F2):
+Board: **Gigabyte X870 GAMING X WIFI7**, AMI firmware, BIOS **F11** (Secure Boot is currently on,
+with the factory Microsoft keys). Do this **after** the Windows reset, right before booting the USB stick.
 
-1. **Secure Boot → Key Management → Delete all Secure Boot variables / Reset to Setup Mode**
-   (on some boards you must first set *Secure Boot Mode* to *Custom*).
-   Do **not** choose "restore factory keys".
-2. Leave *Secure Boot* itself **enabled**. With no Platform Key the firmware is in Setup Mode and
-   enforces nothing, so the unsigned installer boots.
-3. Boot the USB stick in **UEFI** mode.
+> Want a newer BIOS? Flash it (Q-Flash) **now**, before this step. A BIOS update restores the factory keys
+> and wipes your enrolled ones. After the install, that means redoing this step and step 6.
 
-Nothing else in the firmware needs to change for the rest of the install.
+1. Plug in the NixOS USB stick. Reboot and press **DEL** repeatedly to enter the BIOS.
+2. If you see the simplified *Easy Mode* screen, press **F2** to switch to *Advanced Mode*.
+3. **Boot** tab → check that **CSM Support** is *Disabled* (it must be for Secure Boot; it already is if Windows boots with Secure Boot on).
+4. **Boot** tab → **Secure Boot** (submenu):
+   1. Leave **Secure Boot** = *Enabled*.
+   2. Set **Secure Boot Mode** = *Custom*. This reveals the key options.
+   3. Choose **Reset To Setup Mode** (AMI's "delete all Secure Boot variables") → confirm **Yes**.
+      If it then asks "Reset without saving?", answer **No**. The keys are already erased; you save with F10 below.
+      Do **not** choose *Restore Factory Keys*.
+   4. Check the screen: **System Mode** = *Setup*, and the status reads *Not Active*. That is expected:
+      with no Platform Key the firmware checks nothing, so the unsigned installer boots.
+5. **F10** → Save & Exit → Yes.
+6. While it reboots, press **F12** (boot menu) and pick **UEFI: \<your USB stick\>**. Do not pick the entry without "UEFI:".
+
+Menu wording may shift slightly between BIOS versions. Look for "Reset To Setup Mode" or "Delete All Secure Boot Variables"
+under Boot → Secure Boot (Key Management). Nothing else in the firmware needs to change for the rest of the install.
 
 ### Automated: `install.sh` (does steps 2–5 for you)
 
@@ -177,14 +189,16 @@ Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. I
 - **No login / wrong password:** the age key was missing or wrong. Boot an older generation or the ISO,
   fix `/var/lib/sops-nix/key.txt`, rebuild.
 - **Keys never enrolled** (`sbctl status` shows Setup Mode: Enabled + Secure Boot: Disabled after two boots):
-  firmware wasn't in Setup Mode. Reset to Setup Mode in firmware and reboot; systemd-boot enrolls on that boot.
-- **Black screen / no POST after enrollment:** Microsoft keys missing for the GPU option ROM. Clear CMOS to recover.
-  `includeMicrosoftKeys` must stay `true`.
+  firmware wasn't in Setup Mode. Redo step 1 (Boot → Secure Boot → Reset To Setup Mode) and reboot; systemd-boot enrolls on that boot.
+- **Keys gone after a BIOS update:** Q-Flash restores the factory keys. NixOS won't boot with Secure Boot on (unknown signature).
+  Redo step 1 and reboot; the keys in `/var/lib/sbctl` are enrolled again automatically.
+- **Black screen / no POST after enrollment:** Microsoft keys missing for the GPU option ROM. Clear CMOS to recover
+  (CLR_CMOS jumper/button on the board, see the manual). `includeMicrosoftKeys` must stay `true`.
 - **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
   If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
   before login (SSH/Tailscale), not only after your session starts.
 - **Windows entry missing:** the activation script looks for an EFI partition on `services.windows-vm.disk` (the Samsung, by-id).
-  The firmware boot menu (F11/F8) also always offers *Windows Boot Manager*.
+  The firmware boot menu (F12 on this Gigabyte board) also always offers *Windows Boot Manager*.
 
 ---
 

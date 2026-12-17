@@ -199,6 +199,11 @@
 
     # "Stop NCALayer" in the app launcher. NCALayer's only quit option is in its
     # tray icon menu, which isn't always available (no tray, or a tray-less session).
+    #
+    # Under COSMIC it also restarts the X11 tray bridge (home-manager/cosmic/tray.nix):
+    # COSMIC's tray keeps an X11 app's icon after the app exits, until the bridge
+    # restarts. Other X11 tray apps re-dock with the new bridge on their own.
+    # Quitting from NCALayer's own tray menu still leaves the stale icon behind.
     (pkgs.makeDesktopItem {
       name = "ncalayer-stop";
       desktopName = "Stop NCALayer";
@@ -207,11 +212,19 @@
       categories = [ "Utility" ];
       exec = toString (pkgs.writeShellScript "ncalayer-stop" ''
         # [n] keeps the pattern from matching this script's own command line.
-        if ${pkgs.procps}/bin/pkill -f '[n]calayer\.jar'; then
+        pattern='[n]calayer\.jar'
+        if ${pkgs.procps}/bin/pkill -f "$pattern"; then
+          # Wait (up to 5 s) for it to exit, so its icon is gone before the restart.
+          for _ in $(seq 50); do
+            ${pkgs.procps}/bin/pgrep -f "$pattern" >/dev/null || break
+            sleep 0.1
+          done
           msg="NCALayer stopped"
         else
           msg="NCALayer is not running"
         fi
+        # try-restart: only if the bridge is running (COSMIC); no-op under KDE.
+        systemctl --user try-restart xembedsniproxy.service 2>/dev/null || true
         ${pkgs.libnotify}/bin/notify-send -a NCALayer -i ncalayer "$msg"
       '');
     })

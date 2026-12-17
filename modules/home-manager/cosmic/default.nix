@@ -2,7 +2,10 @@
   imports = [
     ./displays.nix
     ./input.nix
+    ./tray.nix
     ./panels.nix
+    ./style.nix
+    ./terminal.nix
   ];
 
   # Declarative COSMIC settings via cosmic-manager, applied only while COSMIC is

@@ -30,6 +30,8 @@ lib.mkIf osConfig.services.cosmic.enable {
       # Floating, like the KDE panel: held off the screen edge by a small gap.
       anchor_gap = true;
       margin = 4;
+      # Square corners. Unset, the radius follows the theme's roundness.
+      border_radius_override = { __type = "optional"; value = 0; };
       autohide = { __type = "optional"; value = null; };
       background = { __type = "enum"; variant = "ThemeDefault"; };
       opacity = 1.0;
@@ -48,7 +50,9 @@ lib.mkIf osConfig.services.cosmic.enable {
             # Right: the tray, with the clock at the far edge (KDE: systemTray,
             # digitalClock). No battery: this is a desktop. COSMIC has no
             # "show desktop" applet, so KDE's showdesktop has no counterpart.
+            # Tiling: toggles stacked (floating) / tiled windows per workspace.
             [
+              "com.system76.CosmicAppletTiling"
               "com.system76.CosmicAppletInputSources"
               "com.system76.CosmicAppletStatusArea"
               "com.system76.CosmicAppletAudio"

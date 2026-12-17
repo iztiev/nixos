@@ -1,0 +1,19 @@
+--- a/cosmic-applet-status-area/src/subscriptions/status_notifier_watcher/server.rs
++++ b/cosmic-applet-status-area/src/subscriptions/status_notifier_watcher/server.rs
+@@ -124,7 +124,15 @@
+                     if let Some(idx) = interface
+                         .items
+                         .iter()
+-                        .position(|(unique_name, _)| unique_name == name)
++                        // Also match the registered service: an app may register an
++                        // item that lives on another connection (xembedsniproxy
++                        // registers ":1.N" items from its main connection), and that
++                        // item must go when its own name leaves the bus.
++                        .position(|(unique_name, service)| {
++                            unique_name == name
++                                || service.as_str() == name.as_str()
++                                || service.starts_with(&format!("{}/", name.as_str()))
++                        })
+                     {
+                         let ctxt = SignalEmitter::new(&connection, OBJECT_PATH).unwrap();
+                         let service = interface.items.remove(idx).1;

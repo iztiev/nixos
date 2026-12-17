@@ -196,6 +196,25 @@
     gnumake
     openssl
     nvidia-vaapi-driver # Hardware video acceleration
+
+    # "Stop NCALayer" in the app launcher. NCALayer's only quit option is in its
+    # tray icon menu, which isn't always available (no tray, or a tray-less session).
+    (pkgs.makeDesktopItem {
+      name = "ncalayer-stop";
+      desktopName = "Stop NCALayer";
+      comment = "Quit the running NCALayer";
+      icon = "ncalayer";
+      categories = [ "Utility" ];
+      exec = toString (pkgs.writeShellScript "ncalayer-stop" ''
+        # [n] keeps the pattern from matching this script's own command line.
+        if ${pkgs.procps}/bin/pkill -f '[n]calayer\.jar'; then
+          msg="NCALayer stopped"
+        else
+          msg="NCALayer is not running"
+        fi
+        ${pkgs.libnotify}/bin/notify-send -a NCALayer -i ncalayer "$msg"
+      '');
+    })
   ];
 
   system.stateVersion = "25.11";

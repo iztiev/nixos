@@ -27,10 +27,10 @@ lib.mkIf osConfig.services.cosmic.enable {
   wayland.desktopManager.cosmic.configFile."com.system76.CosmicTerm" = {
     version = 1;
 
-    # Same font as Zed's editor and terminal (development/zed.nix). Both sizes are
-    # in pixels. Weights and width stay at the defaults (regular/bold, normal).
+    # Same font as Zed (development/zed.nix), a bit smaller: 18 px here vs 20 in
+    # Zed (both in pixels). Weights and width stay at the defaults.
     entries.font_name = "Izosevka";
-    entries.font_size = 20;
+    entries.font_size = 18;
 
     entries.shortcuts_custom = {
       __type = "map";

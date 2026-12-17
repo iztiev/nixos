@@ -35,7 +35,9 @@ lib.mkIf osConfig.services.cosmic.enable {
       autohide = { __type = "optional"; value = null; };
       background = { __type = "enum"; variant = "ThemeDefault"; };
       opacity = 1.0;
-      size = { __type = "enum"; variant = "M"; };
+      # 48 px: ~86% of the "M" preset (56 px). Custom(n) scales icons and
+      # padding to exactly n px; the next preset down, "S", is 40 px.
+      size = { __type = "raw"; value = "Custom(48)"; };
       plugins_center = { __type = "optional"; value = null; };
       plugins_wings = {
         __type = "optional";

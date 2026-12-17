@@ -164,11 +164,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796018603,
-        "narHash": "sha256-29NBfSoElzNCHe7G3/AnW5+49uSLT1sJirp8u7kMk/E=",
+        "lastModified": 1797526038,
+        "narHash": "sha256-y2spAu4pVKykhcwKaHYpkROXO2UqgKkuGppb7sPCYcE=",
         "owner": "iztiev",
         "repo": "Izosevka",
-        "rev": "a7098bceb877bcd3d03288edf4e498ebf9e48d1b",
+        "rev": "074f53850e5461e03566695f292cf0d57f911f00",
         "type": "github"
       },
       "original": {

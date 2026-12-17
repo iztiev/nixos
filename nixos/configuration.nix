@@ -91,8 +91,8 @@
   # ── Desktop Environment ──
   # Enable exactly one. Everything KDE-related (system and home-manager) is
   # gated on services.kde.enable; COSMIC on services.cosmic.enable.
-  services.kde.enable = true;
-  services.cosmic.enable = false;
+  services.kde.enable = false;
+  services.cosmic.enable = true;
 
   # ── MTP (Meta Quest, Android file transfer) ──
   services.gvfs.enable = true;

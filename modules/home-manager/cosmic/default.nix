@@ -1,5 +1,6 @@
 { osConfig, ... }: {
   imports = [
+    ./displays.nix
     ./input.nix
     ./panels.nix
   ];

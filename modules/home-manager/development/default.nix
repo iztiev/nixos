@@ -2,7 +2,6 @@
   imports = [
     ./go.nix
     ./python.nix
-    ./vscodium.nix
     ./web.nix
     ./zed.nix
   ];
@@ -10,12 +9,10 @@
   # Enable all by default
   development.go.enable = true;
   development.python.enable = true;
-  development.vscodium.enable = true;
   development.web.enable = true;
   development.zed.enable = true;
 
   home.packages = with pkgs; [
-    claude-code
     gh
 
     # Build Tools

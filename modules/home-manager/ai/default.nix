@@ -1,7 +1,7 @@
 { pkgs, ... }: {
   home.packages = with pkgs; [
-    python3Packages.huggingface-hub
-    lmstudio
-    opencode
+    # From the nix-claude-code overlay (flake.nix), not nixpkgs: it tracks
+    # upstream releases far more closely than nixpkgs does.
+    claude-code
   ];
 }

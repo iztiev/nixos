@@ -21,7 +21,7 @@
         };
       };
 
-      # Terminal keys, same as VSCodium/Konsole:
+      # Terminal keys, same as Konsole:
       # Ctrl+C = copy, Ctrl+V = paste, Ctrl+Shift+C = interrupt (send ^C)
       userKeymaps = [
         {

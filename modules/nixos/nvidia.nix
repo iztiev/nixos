@@ -33,6 +33,6 @@
   };
 
   environment.systemPackages = with pkgs; [
-    nvtopPackages.nvidia # nvtop - htop for gpu
+    nvtop # htop for the GPU (all families; nvtopPackages.* is deprecated)
   ];
 }

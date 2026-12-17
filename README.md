@@ -36,7 +36,7 @@ pkgs/default.nix                # Custom derivations (empty stub)
 | Disk | Model | Role |
 |---|---|---|
 | NixOS | Patriot P400L 4TB | **wiped** and reinstalled |
-| Windows 11 | Samsung SSD 980 1TB | left alone: own ESP, boots natively and in `windows-vm` |
+| Windows 11 | Samsung SSD 980 1TB | left alone: own ESP, boots natively |
 
 The disk layout is declared in `nixos/disko.nix` (GPT: 2G ESP + ext4 root, no encryption). disko
 partitions the disk at install time and generates `fileSystems` for the running system, so there's
@@ -116,7 +116,7 @@ Both of these must exist, and point at different disks:
 | Path | Must be | Used by |
 |---|---|---|
 | `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `nixos/disko.nix` |
-| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `services.windows-vm.disk` (VM + Windows boot entry) |
+| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `boot.windowsDisk` (Windows boot entry) |
 
 If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
 NVMe numbering (`nvme0n1`/`nvme1n1`) can swap between boots, so only the by-id names are reliable.
@@ -201,7 +201,7 @@ Pick **Windows 11** from the systemd-boot menu once to confirm it still boots. I
 - **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
   If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
   before login (SSH/Tailscale), not only after your session starts.
-- **Windows entry missing:** the activation script looks for an EFI partition on `services.windows-vm.disk` (the Samsung, by-id).
+- **Windows entry missing:** the activation script looks for an EFI partition on `boot.windowsDisk` (the Samsung, by-id).
   The firmware boot menu (F12 on this Gigabyte board) also always offers *Windows Boot Manager*.
 
 ---

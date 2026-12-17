@@ -10,6 +10,5 @@
     ./docker.nix
     ./woeusb.nix
     ./xray.nix
-    ./windows-vm.nix
   ];
 }

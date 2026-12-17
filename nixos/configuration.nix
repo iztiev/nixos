@@ -29,7 +29,6 @@
 
   # AMD CPU
   boot.kernelModules = [ "kvm-amd" ];
-  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
   hardware.cpu.amd.updateMicrocode = true;
 
   # ── Proxy ──
@@ -104,9 +103,6 @@
 
   # ── Flatpak ──
   services.flatpak.enable = false;
-
-  # ── Windows VM (raw disk passthrough from Samsung SSD 980 1TB) ──
-  services.windows-vm.enable = true;
 
   # ── WoeUSB ──
   programs.woeusb.enable = true;

@@ -44,12 +44,12 @@ fi
 # ── 2. Disks ─────────────────────────────────────────────────────────────────
 step "Checking disks"
 NIXOS_DISK=$(sed -n 's|.*device = "\(/dev/disk/by-id/[^"]*\)".*|\1|p' "$SRC/nixos/disko.nix" | head -1)
-WIN_DISK=$(sed -n 's|.*default = "\(/dev/disk/by-id/[^"]*\)".*|\1|p' "$SRC/modules/nixos/windows-vm.nix" | head -1)
+WIN_DISK=$(sed -n 's|.*default = "\(/dev/disk/by-id/[^"]*\)".*|\1|p' "$SRC/modules/nixos/secure-boot.nix" | head -1)
 [ -n "$NIXOS_DISK" ] || die "could not read disk from nixos/disko.nix"
-[ -n "$WIN_DISK" ]   || die "could not read Windows disk from modules/nixos/windows-vm.nix"
+[ -n "$WIN_DISK" ]   || die "could not read Windows disk from modules/nixos/secure-boot.nix"
 
 [ -e "$NIXOS_DISK" ] || { ls -l /dev/disk/by-id/ | grep -v -- -part; die "NixOS disk $NIXOS_DISK not found. Fix nixos/disko.nix"; }
-[ -e "$WIN_DISK" ]   || { ls -l /dev/disk/by-id/ | grep -v -- -part; die "Windows disk $WIN_DISK not found. Fix modules/nixos/windows-vm.nix"; }
+[ -e "$WIN_DISK" ]   || { ls -l /dev/disk/by-id/ | grep -v -- -part; die "Windows disk $WIN_DISK not found. Fix modules/nixos/secure-boot.nix"; }
 
 NIXOS_DEV=$(readlink -f "$NIXOS_DISK")
 WIN_DEV=$(readlink -f "$WIN_DISK")

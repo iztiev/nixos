@@ -3,7 +3,7 @@
 # install time partitions/formats/mounts the disk:
 #   nix run github:nix-community/disko/latest -- --mode destroy,format,mount --flake .#rhea
 # WARNING: that command wipes `device` below. Windows lives on the Samsung 980
-# (services.windows-vm.disk). Never point this at it.
+# (boot.windowsDisk). Never point this at it.
 { ... }:
 {
   disko.devices.disk.main = {

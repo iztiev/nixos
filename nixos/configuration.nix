@@ -33,8 +33,8 @@
   hardware.cpu.amd.updateMicrocode = true;
 
   # ── Proxy ──
-  # Off: to be replaced by xray (VLESS + Reality) after reinstall.
-  services.v2ray-custom.enable = false;
+  # VLESS + Reality. SOCKS on 127.0.0.1:10808, HTTP on 127.0.0.1:10809.
+  services.xray-custom.enable = true;
 
   # ── Networking ──
   networking.hostName = "rhea";

@@ -9,6 +9,11 @@
         sops
     ];
 
+    # Every secret value in secrets.yaml must be a YAML string: sops-install-secrets
+    # rejects ints/bools ("the value of key '' is not a string") before rendering any
+    # template, so quote numeric values like ports. `sops set` writes them correctly:
+    #   sops set secrets.yaml '["vless-port"]' '"443"'
+    #
     # No secret or template here may set `path` under /home/iztiev. sops-nix runs
     # as root before Home Manager, and would create missing parents (~/.ssh,
     # ~/.config, ...) owned by root. Everything stays in /run/secrets, and

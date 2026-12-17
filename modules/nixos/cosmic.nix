@@ -29,6 +29,10 @@ in
     # Brings its own XDG portal (xdg-desktop-portal-cosmic) and Xwayland.
     services.desktopManager.cosmic.enable = true;
 
+    # The first-login wizard (theme, layout, language...) would fight the
+    # declarative config in home-manager/cosmic, so drop it: no autostart entry.
+    environment.cosmic.excludePackages = [ pkgs.cosmic-initial-setup ];
+
     # ── Display Manager: COSMIC Greeter ──
     services.displayManager.cosmic-greeter.enable = true;
 

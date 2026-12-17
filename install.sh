@@ -11,11 +11,13 @@
 #   2. checks the disk names used by the config against the hardware
 #   3. asks for the sops age key and verifies it can decrypt secrets.yaml
 #   4. asks for confirmation, then runs disko (wipes the NixOS disk)
-#   5. copies repo, age key and WiFi connections into /mnt
+#   5. copies repo (remote switched to SSH), age key and WiFi connections into /mnt
 #   6. nixos-install --flake .#rhea
 set -euo pipefail
 
 REPO_URL="https://github.com/iztiev/nixos"
+# Remote for the installed copy: push over SSH (keys exist only after first boot)
+REPO_SSH_URL="git@github.com:iztiev/nixos.git"
 SRC=/tmp/nixos
 HOST=rhea
 USER_NAME=iztiev
@@ -102,6 +104,8 @@ mountpoint -q /mnt && mountpoint -q /mnt/boot || die "disko did not mount /mnt a
 step "Copying repo, age key and network connections into /mnt"
 mkdir -p "/mnt/home/$USER_NAME" /mnt/var/lib/sops-nix
 cp -a "$SRC" "/mnt/home/$USER_NAME/nixos"
+"${NIX[@]}" shell nixpkgs#git -c \
+  git -C "/mnt/home/$USER_NAME/nixos" remote set-url origin "$REPO_SSH_URL"
 install -m 600 "$KEY_TMP" /mnt/var/lib/sops-nix/key.txt
 
 if compgen -G "/etc/NetworkManager/system-connections/*.nmconnection" >/dev/null; then

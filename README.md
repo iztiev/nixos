@@ -135,6 +135,7 @@ It asks for confirmation before wiping. Result: ESP on `/mnt/boot`, ext4 root on
 ```bash
 mkdir -p /mnt/home/iztiev /mnt/var/lib/sops-nix
 cp -a /tmp/nixos /mnt/home/iztiev/nixos
+nix-shell -p git --run "git -C /mnt/home/iztiev/nixos remote set-url origin git@github.com:iztiev/nixos.git"   # push over SSH later
 
 # Carry the WiFi connection over, so the new system is online at first boot
 # (NetworkManager keyfiles work the same with the iwd backend used by the config)

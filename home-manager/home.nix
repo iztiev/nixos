@@ -36,7 +36,6 @@
     jq
 
     # Internet
-    remmina
     chromium
     qbittorrent
     postman
@@ -57,13 +56,9 @@
 
     # Sound
     sox
-    easyeffects
-    audacity
 
     # Media
     yt-dlp
-
-    # songrec
   ];
 
   # ── Shell ──

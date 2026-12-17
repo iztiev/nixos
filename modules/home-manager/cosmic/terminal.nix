@@ -26,6 +26,12 @@ lib.mkIf osConfig.services.cosmic.enable {
   # Bindings also match by physical key, so they work in the Russian layout.
   wayland.desktopManager.cosmic.configFile."com.system76.CosmicTerm" = {
     version = 1;
+
+    # Same font as Zed's editor and terminal (development/zed.nix). Both sizes are
+    # in pixels. Weights and width stay at the defaults (regular/bold, normal).
+    entries.font_name = "Izosevka";
+    entries.font_size = 20;
+
     entries.shortcuts_custom = {
       __type = "map";
       value = [

@@ -203,7 +203,9 @@
     # Under COSMIC it also restarts the X11 tray bridge (home-manager/cosmic/tray.nix):
     # COSMIC's tray keeps an X11 app's icon after the app exits, until the bridge
     # restarts. Other X11 tray apps re-dock with the new bridge on their own.
-    # Quitting from NCALayer's own tray menu still leaves the stale icon behind.
+    # Limits: the tray drops only one icon per bridge restart, so this is reliable
+    # while NCALayer is the only X11 tray app. Quitting from NCALayer's own tray
+    # menu still leaves a stale icon; that one stays until the next login.
     (pkgs.makeDesktopItem {
       name = "ncalayer-stop";
       desktopName = "Stop NCALayer";

@@ -1,17 +1,24 @@
 { lib, osConfig, ... }:
 
 let
-  # COSMIC's "Square" style (Settings → Appearance → Style), copied from
-  # Roundness::Square in cosmic-theme: 0 for the zero radius and 2 px for
-  # everything else. Matching it exactly makes Settings show "Square" as selected.
+  # Round windows, nearly square buttons. COSMIC picks a corner level per
+  # element (libcosmic theme/style/button.rs, cosmic-comp shell/element/window.rs):
+  #   radius_s   window corners (compositor and app windows), plus menus, menu
+  #              items, text inputs and sidebar items
+  #   radius_xl  buttons: standard, suggested, destructive, text, icon, header bar
+  #   radius_m   vertical icon buttons, dropdowns
+  #   radius_l   large containers
+  #   radius_xs  small details (cards, table rows, active links)
+  # Windows keep COSMIC's default (8), buttons and the like get 4, small bits 2.
+  # Settings → Appearance → Style shows this as "Square" (it looks at radius_m).
   radius = r: { __type = "tuple"; value = [ r r r r ]; };
-  square = {
+  corners = {
     radius_0 = radius 0.0;
     radius_xs = radius 2.0;
-    radius_s = radius 2.0;
-    radius_m = radius 2.0;
-    radius_l = radius 2.0;
-    radius_xl = radius 2.0;
+    radius_s = radius 8.0;
+    radius_m = radius 4.0;
+    radius_l = radius 4.0;
+    radius_xl = radius 4.0;
   };
 
   # Settings writes corner_radii to both the theme and its builder, so do the
@@ -27,11 +34,10 @@ let
 in
 
 lib.mkIf osConfig.services.cosmic.enable {
-  # ── Style: square ──
-  # Buttons, menus, popups, window corners. The panel has its own override in
-  # panels.nix, since the panel would otherwise keep the 2 px radius.
+  # ── Style: round windows, nearly square buttons ──
+  # The panel has its own override in panels.nix (0, fully square).
   wayland.desktopManager.cosmic.configFile = lib.genAttrs themeComponents (_: {
     version = 2;
-    entries.corner_radii = square;
+    entries.corner_radii = corners;
   });
 }

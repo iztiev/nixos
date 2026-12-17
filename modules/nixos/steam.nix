@@ -66,9 +66,7 @@ with lib;
       ];
 
     # ── Steam Environment Variables ──
-    # Force Steam to use Wayland with better fullscreen handling
     environment.sessionVariables = {
-      SDL_VIDEODRIVER = "wayland";
       ENABLE_VKBASALT = "1";
     };
   };

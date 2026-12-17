@@ -80,25 +80,5 @@
     };
   };
 
-  # ── Keep Speakers Alive ──
-  # Play inaudible white noise every 9 minutes to prevent speakers from sleeping
-  systemd.user.services.keep-speakers-alive = {
-    Unit.Description = "Play white noise to keep speakers alive";
-    Service = {
-      Type = "oneshot";
-      Environment = "PULSE_SINK=alsa_output.pci-0000_74_00.6.analog-stereo";
-      ExecStart = "${pkgs.sox}/bin/play -n -c1 synth 5 whitenoise band -n 19000 20 fade h 1 3 1 vol 0.2";
-    };
-  };
-
-  systemd.user.timers.keep-speakers-alive = {
-    Unit.Description = "Keep speakers alive timer";
-    Timer = {
-      OnBootSec = "1min";
-      OnUnitActiveSec = "4min";
-    };
-    Install.WantedBy = [ "timers.target" ];
-  };
-
   home.stateVersion = "25.11";
 }

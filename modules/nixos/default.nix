@@ -11,6 +11,5 @@
     ./woeusb.nix
     ./v2ray.nix
     ./windows-vm.nix
-    ./simagic-ff.nix
   ];
 }

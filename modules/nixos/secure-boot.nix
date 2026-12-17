@@ -32,10 +32,6 @@
     };
   };
 
-  # Motherboard was replaced — new TPM chip can't load old anchor secret.
-  # LUKS is passphrase-based so TPM sealing is not used; disable the failing service.
-  systemd.services.systemd-tpm2-setup.enable = false;
-
   # ── Windows 11 boot entry ──
   # Syncs the full EFI/Microsoft/Boot/ directory from the Windows EFI partition
   # (found on services.windows-vm.disk) into the NixOS ESP. bootmgfw.efi is stored as windows.efi so

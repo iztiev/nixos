@@ -7,10 +7,6 @@
   ];
   nixpkgs.overlays = [ (import ../overlays/default.nix { inherit inputs; system = "x86_64-linux"; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  # Route nix-daemon fetches (cache, flake inputs) through v2ray. Off: direct.
-  # systemd.services.nix-daemon.environment = {
-  #   https_proxy = "socks5h://127.0.0.1:1080";
-  # };
 
   # ── Boot ──
   boot.loader.efi.canTouchEfiVariables = true;
@@ -30,9 +26,6 @@
 
   # Weekly TRIM for the NVMe SSDs
   services.fstrim.enable = true;
-
-  # Simagic force feedback wheel driver (Alpha EVO Pro)
-  services.simagic-ff.enable = false;
 
   # AMD CPU
   boot.kernelModules = [ "kvm-amd" ];
@@ -79,48 +72,9 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    # Prevent the speaker node from being suspended between keep-speakers-alive plays.
-    # suspend-node.lua explicitly checks session.suspend-timeout-seconds and skips
-    # suspension when it is 0. The wireplumber.profiles approach (hooks.node.suspend = disabled)
-    # does not reliably take effect via conf.d drop-ins in WirePlumber 0.5.x.
-    wireplumber.configPackages = [
-      (pkgs.writeTextDir "share/wireplumber/wireplumber.conf.d/51-disable-suspension.conf" ''
-        monitor.alsa.rules = [
-          {
-            matches = [
-              { node.name = "alsa_output.pci-0000_74_00.6.analog-stereo" }
-            ]
-            actions = {
-              update-props = {
-                session.suspend-timeout-seconds = 0
-              }
-            }
-          }
-        ]
-      '')
-    ];
-    # Pin SoX (keep-speakers-alive) directly to the analog speaker sink,
-    # bypassing EasyEffects so the tone doesn't follow the default sink.
-    extraConfig.pipewire-pulse."52-sox-speaker-only" = {
-      "pulse.rules" = [
-        {
-          matches = [ { "application.name" = "SoX"; } ];
-          actions = {
-            update-props = {
-              "node.target" = "alsa_output.pci-0000_74_00.6.analog-stereo";
-              "stream.dont-move" = true;
-            };
-          };
-        }
-      ];
-    };
   };
 
-  # Disable ALSA power saving (prevents hardware from sleeping)
   boot.extraModprobeConfig = ''
-    options snd_hda_intel power_save=0
-    options snd_ac97_codec power_save=0
-
     # RTL8922AE (rtw89) firmware drops the link in power-save at strong signal
     # (iwd: "Deauthentication event, reason: 4, from_ap: false"), then WPA3 PMF
     # comeback (assoc status 30) makes the instant reconnect fail.

@@ -16,8 +16,6 @@ Host iztiev.dev
   IdentityFile ~/.ssh/id_hetzner
 Host *.iztiev.dev
   IdentityFile ~/.ssh/id_hetzner
-Host stoat.iztiev.dev
-  IdentityFile ~/.ssh/id_megahost
 Host *.embeddings.sx
   IdentityFile ~/.ssh/id_dilcher
 Host *.liquid.mx
@@ -49,7 +47,7 @@ Host localhost
 Host macbook
   HostName 192.168.100.100
   User iztiev
-  IdentityFile ~/.ssh/id_github
+  IdentityFile ~/.ssh/id_iztiev
   IdentitiesOnly yes
 Host *
   ServerAliveInterval 100

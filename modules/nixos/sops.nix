@@ -9,10 +9,6 @@
         sops
     ];
 
-    # ponytail: nixpkgs removed buildGo125Module, sops-nix master still uses it.
-    # Delete this overlay once upstream sops-nix moves to a newer Go builder.
-    nixpkgs.overlays = [ (final: prev: { buildGo125Module = final.buildGoModule; }) ];
-
     # No secret or template here may set `path` under /home/iztiev. sops-nix runs
     # as root before Home Manager, and would create missing parents (~/.ssh,
     # ~/.config, ...) owned by root. Everything stays in /run/secrets, and

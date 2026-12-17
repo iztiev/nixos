@@ -163,11 +163,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797520387,
-        "narHash": "sha256-ybGcPUBsVJk0pQ7qzy/eetXakJZUdS/Xn9fH5p3N438=",
+        "lastModified": 1797522073,
+        "narHash": "sha256-bJBYnWOFlWSeJOX5GlnwELJ7SVW+pPqjYTq7ZeQ/y+w=",
         "owner": "iztiev",
         "repo": "NCALayer-Linux",
-        "rev": "707eae94fba78b2d0e6aeea620f5b45a152c8ef4",
+        "rev": "bbfac5deac3479f474a0bd0bc0a38945ec0012e1",
         "type": "github"
       },
       "original": {

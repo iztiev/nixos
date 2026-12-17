@@ -1,7 +1,5 @@
 Host github.com
   IdentityFile ~/.ssh/id_github
-Host gitlab.finq.kz
-  IdentityFile ~/.ssh/id_github
 Host llm.sx
   IdentityFile ~/.ssh/id_dilcher
 Host 35.164.116.189

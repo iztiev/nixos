@@ -58,7 +58,6 @@
     # Sound
     sox
     easyeffects
-    yandex-music
     audacity
 
     # Media

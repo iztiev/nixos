@@ -5,8 +5,11 @@
     programs.zed-editor = {
       enable = true;
 
-      # Installed by Zed on first start (Nix language support)
-      extensions = [ "nix" ];
+      # Installed by Zed on first start
+      extensions = [
+        "nix"          # Nix language support
+        "git-firefly"  # .gitignore, .gitattributes, commit messages
+      ];
 
       userSettings = {
         buffer_font_family = "Izosevka";

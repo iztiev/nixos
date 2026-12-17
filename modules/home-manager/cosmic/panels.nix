@@ -72,6 +72,25 @@ lib.mkIf osConfig.services.cosmic.enable {
 
   # Task manager: pinned launchers, showing only the windows on the panel's own
   # screen (KDE: showTasks.onlyInCurrentScreen = true).
+  # The App Library button shows an icon only on panels sized S/M/L/XL; with
+  # Custom(48) above it falls back to the text "Applications". Force the icon.
+  # Keyed by panel name; only "Panel" exists here.
+  wayland.desktopManager.cosmic.configFile."com.system76.CosmicPanelButton" = {
+    version = 1;
+    entries.configs = {
+      __type = "map";
+      value = [
+        {
+          key = "Panel";
+          value.force_presentation = {
+            __type = "optional";
+            value = { __type = "enum"; variant = "Icon"; };
+          };
+        }
+      ];
+    };
+  };
+
   wayland.desktopManager.cosmic.applets.app-list.settings = {
     favorites = baseFavorites ++ editorFavorites;
     filter_top_levels = {

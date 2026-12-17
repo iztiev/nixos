@@ -1,0 +1,76 @@
+{ config, lib, osConfig, ... }:
+
+let
+  cfg = config.development;
+
+  # The KDE task-manager launchers (kde/panels.nix), with the COSMIC file
+  # manager and terminal standing in for Dolphin and Konsole.
+  baseFavorites = [
+    "com.system76.CosmicFiles"
+    "com.system76.CosmicTerm"
+    "firefox"
+    "chromium-browser"
+  ];
+
+  editorFavorites = lib.optional cfg.zed.enable "dev.zed.Zed";
+in
+
+lib.mkIf osConfig.services.cosmic.enable {
+  # ── COSMIC Panel ──
+  # KDE layout: a single bottom panel on every screen, and nothing else. Listing
+  # only this entry replaces both COSMIC defaults, the top "Panel" and the
+  # bottom "Dock".
+  wayland.desktopManager.cosmic.panels = [
+    {
+      name = "Panel";
+      anchor = { __type = "enum"; variant = "Bottom"; };
+      # Both monitors (KDE: screen = [ 0 1 ]).
+      output = { __type = "enum"; variant = "All"; };
+      expand_to_edges = true;
+      # Floating, like the KDE panel: held off the screen edge by a small gap.
+      anchor_gap = true;
+      margin = 4;
+      autohide = { __type = "optional"; value = null; };
+      background = { __type = "enum"; variant = "ThemeDefault"; };
+      opacity = 1.0;
+      size = { __type = "enum"; variant = "M"; };
+      plugins_center = { __type = "optional"; value = null; };
+      plugins_wings = {
+        __type = "optional";
+        value = {
+          __type = "tuple";
+          value = [
+            # Left: app menu, then the task manager (KDE: kickoff, iconTasks).
+            [
+              "com.system76.CosmicPanelAppButton"
+              "com.system76.CosmicAppList"
+            ]
+            # Right: the tray, with the clock at the far edge (KDE: systemTray,
+            # digitalClock). No battery: this is a desktop. COSMIC has no
+            # "show desktop" applet, so KDE's showdesktop has no counterpart.
+            [
+              "com.system76.CosmicAppletInputSources"
+              "com.system76.CosmicAppletStatusArea"
+              "com.system76.CosmicAppletAudio"
+              "com.system76.CosmicAppletNetwork"
+              "com.system76.CosmicAppletBluetooth"
+              "com.system76.CosmicAppletNotifications"
+              "com.system76.CosmicAppletPower"
+              "com.system76.CosmicAppletTime"
+            ]
+          ];
+        };
+      };
+    }
+  ];
+
+  # Task manager: pinned launchers, showing only the windows on the panel's own
+  # screen (KDE: showTasks.onlyInCurrentScreen = true).
+  wayland.desktopManager.cosmic.applets.app-list.settings = {
+    favorites = baseFavorites ++ editorFavorites;
+    filter_top_levels = {
+      __type = "optional";
+      value = { __type = "enum"; variant = "ConfiguredOutput"; };
+    };
+  };
+}

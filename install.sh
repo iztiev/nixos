@@ -126,4 +126,14 @@ Installed. Next:
   4. commit the updated flake.lock in ~/nixos (disko was added to it during install)
 EOF
 read -rp "Reboot now? [y/N] " r
-if [[ "$r" =~ ^[Yy]$ ]]; then reboot; fi
+r="${r//[[:space:]]/}"
+case "${r,,}" in
+  y|yes)
+    sync
+    umount -R /mnt 2>/dev/null || true
+    reboot
+    ;;
+  *)
+    echo "Not rebooting. Run 'reboot' when ready."
+    ;;
+esac

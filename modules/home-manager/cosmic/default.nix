@@ -5,6 +5,7 @@
     ./tray.nix
     ./panels.nix
     ./style.nix
+    ./catppuccin.nix
     ./terminal.nix
   ];
 

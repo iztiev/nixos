@@ -53,5 +53,10 @@
   # needed: the boot firmware starts the SOCCP and Linux only attaches to it.
   hardware.enableRedistributableFirmware = true;
 
+  # ── Docker ──
+  # Rootless, like rhea, but no GPU access (useNvidiaGpu): no NVIDIA here.
+  # Images must be arm64 (or multi-arch); amd64-only images won't run.
+  services.docker-custom.enable = true;
+
   system.stateVersion = "27.05";
 }

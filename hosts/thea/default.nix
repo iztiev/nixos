@@ -57,19 +57,30 @@
     "systemd.tpm2_wait=0"
   ];
 
-  # The NVMe drive sits behind a PCIe PHY that is a module in this kernel, so
-  # the initrd needs it to find the root disk; nixos-generate-config doesn't
-  # detect it. The M.2 power sequencing drivers were loaded in Omarchy too.
+  # The NVMe drive sits behind PCIe parts that are modules in this kernel, so
+  # the initrd needs them to find the root disk; nixos-generate-config doesn't
+  # detect them. tcsrcc_glymur supplies the PCIe reference clock: without it
+  # the link never comes up and boot waits forever for disk-main-root (first
+  # boot, 2026-12-18). reset_gpio and gpio_shared_proxy (PCIe reset lines) and
+  # the M.2 power sequencing drivers were loaded in Omarchy too.
   # The keyboard is on I2C: there for the emergency shell.
   boot.initrd.availableKernelModules = [
     "nvme"
+    "tcsrcc_glymur"
     "phy_qcom_qmp_pcie"
+    "reset_gpio"
+    "gpio_shared_proxy"
     "pci_pwrctrl_pwrseq"
     "pwrseq_pcie_m2"
     "i2c_qcom_geni"
     "i2c_hid_of"
     "hid_asus"
   ];
+
+  # If boot fails in the initrd, open a root shell there instead of a locked
+  # emergency mode: no root password is set. No disk encryption here, and the
+  # boot menu editor is on anyway, so this adds no real exposure.
+  boot.initrd.systemd.emergencyAccess = true;
 
   # Not in the mainline kernel (7.3.9), but in Omarchy's: lpasscc_glymur (audio
   # clocks), asus_glymur_ec (ASUS embedded controller), hm1092 and

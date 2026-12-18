@@ -19,9 +19,11 @@
 #   5. asks for confirmation, then runs disko (wipes the NixOS disk)
 #   6. copies repo (remote switched to SSH) and network connections into /mnt,
 #      and generates hardware-configuration.nix if the config has a placeholder
-#   7. creates the SSH host key the new system decrypts its secrets with, puts
-#      it in .sops.yaml and re-encrypts with the admin key. The admin key itself
-#      is not copied to the new system.
+#   7. puts back the host's SSH host key stored in secrets/hostkeys/<host>.yaml
+#      (the key the new system decrypts its secrets with), or creates and stores
+#      a new one, puts it in .sops.yaml and keys/hosts/<host>.pub and
+#      re-encrypts with the admin key. The admin key itself is not copied to
+#      the new system.
 #   8. nixos-install --flake .#<machine>
 set -euo pipefail
 
@@ -291,37 +293,71 @@ fi
 
 # ── 7. Host key for sops ─────────────────────────────────────────────────────
 # The new system decrypts its secrets with its own SSH host key (sops-nix,
-# modules/nixos/services/sops.nix). Create it now, so they work from the first boot,
-# and make it a recipient: rewrite this host's line in .sops.yaml, then
-# re-encrypt every file with the admin key.
+# modules/nixos/services/sops.nix). It is kept, encrypted for the admin key
+# only, in secrets/hostkeys/<host>.yaml and put back on every reinstall: the
+# secrets are already encrypted for it, and the other machines already trust it
+# (keys/hosts/<host>.pub), so a reinstall changes nothing in the repo. Without
+# a stored key (first install) a new one is made and stored, it becomes this
+# host's recipient in .sops.yaml, every file is re-encrypted for it with the
+# admin key, and keys/hosts/<host>.pub gets its public half.
 step "SSH host key for sops"
+SOPS_ADMIN=(env SOPS_AGE_KEY_FILE="$KEY_TMP" "${NIX[@]}" shell nixpkgs#sops -c sops)
+HOSTKEY_FILE="secrets/hostkeys/$HOST.yaml"
+KEYFILE=/mnt/etc/ssh/ssh_host_ed25519_key
 mkdir -p /mnt/etc/ssh
-rm -f /mnt/etc/ssh/ssh_host_ed25519_key /mnt/etc/ssh/ssh_host_ed25519_key.pub
-"${NIX[@]}" shell nixpkgs#openssh -c \
-  ssh-keygen -q -t ed25519 -N "" -C "root@$HOST" -f /mnt/etc/ssh/ssh_host_ed25519_key
-RECIPIENT=$("${NIX[@]}" run nixpkgs#ssh-to-age < /mnt/etc/ssh/ssh_host_ed25519_key.pub)
+rm -f "$KEYFILE" "$KEYFILE.pub"
+if [ -f "$DST/$HOSTKEY_FILE" ]; then
+  ( umask 077; cd "$DST" && "${SOPS_ADMIN[@]}" -d --extract '["ssh_host_ed25519_key"]' "$HOSTKEY_FILE" > "$KEYFILE" ) \
+    || die "could not decrypt $HOSTKEY_FILE"
+  "${NIX[@]}" shell nixpkgs#openssh -c ssh-keygen -y -f "$KEYFILE" > "$KEYFILE.pub" \
+    || die "$HOSTKEY_FILE holds no valid key"
+  green "Reusing $HOST's host key from $HOSTKEY_FILE"
+else
+  "${NIX[@]}" shell nixpkgs#openssh -c \
+    ssh-keygen -q -t ed25519 -N "" -C "root@$HOST" -f "$KEYFILE"
+  mkdir -p "$DST/secrets/hostkeys"
+  { echo "ssh_host_ed25519_key: |"; sed 's/^/  /' "$KEYFILE"; } \
+    | (cd "$DST" && "${SOPS_ADMIN[@]}" encrypt --filename-override "$HOSTKEY_FILE" \
+         --input-type yaml --output-type yaml /dev/stdin) > "$DST/$HOSTKEY_FILE.new" \
+    || die "could not store the host key in $HOSTKEY_FILE"
+  mv "$DST/$HOSTKEY_FILE.new" "$DST/$HOSTKEY_FILE"
+  green "New host key for $HOST, stored in $HOSTKEY_FILE"
+fi
+chmod 600 "$KEYFILE"; chmod 644 "$KEYFILE.pub"
+
+RECIPIENT=$("${NIX[@]}" run nixpkgs#ssh-to-age < "$KEYFILE.pub")
 [[ "$RECIPIENT" == age1* ]] || die "could not derive the age recipient of the host key"
 grep -q "^  - &$HOST age1" "$DST/.sops.yaml" || die "no '&$HOST' key line in .sops.yaml"
-sed -i "s|^\(  - &$HOST \)age1[a-z0-9]*|\1$RECIPIENT|" "$DST/.sops.yaml"
-for f in "$DST"/secrets/*.yaml "$DST"/secrets/hosts/*.yaml; do
-  [ -e "$f" ] || continue
-  (cd "$DST" && SOPS_AGE_KEY_FILE="$KEY_TMP" "${NIX[@]}" shell nixpkgs#sops -c \
-     sops updatekeys -y "${f#"$DST"/}") || die "sops updatekeys failed for $f"
-done
+# A key the secrets aren't encrypted for yet: record it and re-encrypt. A
+# reused one is already there: nothing to change.
+if ! grep -q "^  - &$HOST $RECIPIENT\$" "$DST/.sops.yaml"; then
+  sed -i "s|^\(  - &$HOST \)age1[a-z0-9]*|\1$RECIPIENT|" "$DST/.sops.yaml"
+  for f in "$DST"/secrets/*.yaml "$DST"/secrets/hosts/*.yaml; do
+    [ -e "$f" ] || continue
+    (cd "$DST" && "${SOPS_ADMIN[@]}" updatekeys -y "${f#"$DST"/}") || die "sops updatekeys failed for $f"
+  done
+fi
 # Check with the host key alone, the way sops-nix will decrypt at boot: as an
 # age key converted from it. Empty HOME, so no other key can be picked up.
 HOSTKEY_TMP=$(mktemp -d /tmp/hostkey.XXXXXX)
 TMP_PATHS+=("$HOSTKEY_TMP")
 "${NIX[@]}" run nixpkgs#ssh-to-age -- -private-key \
-  -i /mnt/etc/ssh/ssh_host_ed25519_key -o "$HOSTKEY_TMP/age.txt"
+  -i "$KEYFILE" -o "$HOSTKEY_TMP/age.txt"
 CHECK_FILES=(secrets/common.yaml)
 [ -e "$DST/secrets/hosts/$HOST.yaml" ] && CHECK_FILES+=("secrets/hosts/$HOST.yaml")
 for f in "${CHECK_FILES[@]}"; do
   (cd "$DST" && env HOME="$HOSTKEY_TMP" XDG_CONFIG_HOME="$HOSTKEY_TMP" \
      SOPS_AGE_KEY_FILE="$HOSTKEY_TMP/age.txt" \
      "${NIX[@]}" shell nixpkgs#sops -c sops -d "$f" >/dev/null) \
-    || die "the new host key cannot decrypt $f"
+    || die "the host key cannot decrypt $f"
 done
+# Its public half, so every machine trusts it by name (roles/common.nix).
+# Compared without the comment, so a reused key leaves the file alone.
+PUBFILE="$DST/keys/hosts/$HOST.pub"
+if [ "$(cut -d' ' -f1-2 "$PUBFILE" 2>/dev/null)" != "$(cut -d' ' -f1-2 "$KEYFILE.pub")" ]; then
+  mkdir -p "$DST/keys/hosts"
+  echo "$(cut -d' ' -f1-2 "$KEYFILE.pub") root@$HOST" > "$PUBFILE"
+fi
 green "Host key OK: $RECIPIENT (decrypts ${CHECK_FILES[*]})"
 
 # ── 8. Install ───────────────────────────────────────────────────────────────
@@ -335,8 +371,14 @@ if grep -q 'boot.secure-boot.enable = true' "$DST/hosts/$HOST/default.nix"; then
   echo "  2. first boot creates Secure Boot keys and reboots by itself; the second boot enrolls them"
   echo "     (log in as $USER_NAME, then check: sbctl status)"
 fi
-echo "  3. log in as $USER_NAME; in ~/nixos, commit and push what the install changed:"
-(cd "$DST" && "${NIX[@]}" shell nixpkgs#git -c git status --short) | sed 's/^/       /'
+CHANGED=$(cd "$DST" && "${NIX[@]}" shell nixpkgs#git -c git status --short)
+if [ -n "$CHANGED" ]; then
+  echo "  3. log in as $USER_NAME; in ~/nixos, commit and push what the install changed,"
+  echo "     then rebuild the other machines if keys/hosts changed (they trust the host key):"
+  sed 's/^/       /' <<<"$CHANGED"
+else
+  echo "  3. log in as $USER_NAME: same host key as before, nothing to commit"
+fi
 read -rp "Reboot now? [y/N] " r
 r="${r//[[:space:]]/}"
 case "${r,,}" in

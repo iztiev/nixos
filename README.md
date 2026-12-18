@@ -4,8 +4,8 @@ One flake for all my machines: workstations, a home server and Hetzner servers. 
 nixos-unstable with flakes, disko, sops-nix and Home Manager. Each machine is `hosts/<name>`,
 and shared modules stay off until a host or its role turns them on.
 
-**Machines:** rhea (desktop) · thea (ARM laptop) · gaia (home Docker server) · xraya (proxy and
-web front, Hetzner). See [Infrastructure](#infrastructure).
+**Machines:** rhea (desktop) · thea (ARM laptop) · gaia (home Docker server) · xraya (web front,
+Hetzner). See [Infrastructure](#infrastructure).
 
 ---
 
@@ -20,7 +20,8 @@ home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
 install.sh              install a workstation from a live system
 deploy-hetzner.sh       install a Hetzner server
-xraya.sh                xraya: proxy clients and deploys
+save-host-key.sh        store a machine's SSH host key, so reinstalls keep it
+xraya.sh                xraya: its tools and deploys
 docs/                   guides that aren't about one machine
 ```
 
@@ -36,7 +37,7 @@ in `modules/nixos/services/docker.nix`; hosts and roles set these.
 | [`hosts/rhea/README.md`](hosts/rhea/README.md) | installing rhea: NixOS ISO, dual boot with Windows, Secure Boot |
 | [`hosts/thea/README.md`](hosts/thea/README.md) | installing thea from the Omarchy live USB |
 | [`docs/hetzner-servers.md`](docs/hetzner-servers.md) | adding, installing and updating Hetzner servers |
-| [`hosts/xraya/README.md`](hosts/xraya/README.md) | xraya: proxy clients, websites, deploys, reinstalling |
+| [`hosts/xraya/README.md`](hosts/xraya/README.md) | xraya: websites, deploys, reinstalling |
 
 ---
 
@@ -74,12 +75,12 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 | **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Docker with GPU, Steam, Secure Boot | installed |
 | **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Docker | installed |
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless Docker server | prepared, not installed |
-| **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | xray proxy + public web front (Caddy), Seafile for now | installed |
+| **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
 | **anthea** | Hetzner Cloud | Helsinki, private network | Headscale (mesh VPN control server) | planned |
 | **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
-`desktop` (GUI, xray client, Home Manager apps); single-purpose servers add `minimal` (no Home Manager,
+`desktop` (GUI, Home Manager apps); single-purpose servers add `minimal` (no Home Manager,
 dev tools or docs). Each host's own parts are in `hosts/<name>/default.nix`.
 
 ### Network
@@ -96,8 +97,7 @@ flowchart TB
 
     subgraph hetzner["Hetzner, Helsinki"]
         subgraph xraya["xraya: the only public entry point"]
-            xray["xray REALITY<br/>:443 IPv4 + IPv6"]
-            caddy["Caddy<br/>:80, local :8443"]
+            caddy["Caddy<br/>HTTP/HTTPS, IPv4 + IPv6"]
             seafile_now["Seafile (for now)<br/>Podman"]
             redirects["iztiev.dev<br/>redirects to GitHub"]
         end
@@ -110,12 +110,8 @@ flowchart TB
 
     storagebox[("Storage Box, FSN1/NBG1<br/>backups (planned)")]
 
-    rhea -- "xray client<br/>SOCKS :10808" --> xray
-    thea -- "xray client" --> xray
-    internet -- "443" --> xray
-    internet -- "80" --> caddy
-    xray -- "proxy clients" --> internet
-    xray -- "everything else<br/>(PROXY header)" --> caddy
+    internet -- "HTTPS" --> caddy
+    home -- "deploys over SSH" --> hetzner
     caddy -- "Seafile domain" --> seafile_now
     caddy -- "iztiev.dev" --> redirects
     caddy -. "private IP" .-> anthea
@@ -134,7 +130,7 @@ with its own key (`keys/users/`), and host keys are pinned (`keys/hosts/`).
 | A workstation, on itself | `rebuild` (alias for `nixos-rebuild switch --flake ~/nixos --sudo`) |
 | A workstation, fresh install | `install.sh` from a live USB, see the host's guide (`hosts/<name>/README.md`) |
 | A Hetzner server, install or update | `./deploy-hetzner.sh <host>`, `nixos-rebuild --target-host` (see [`docs/hetzner-servers.md`](docs/hetzner-servers.md)) |
-| xraya, changes and proxy clients | `./xraya.sh deploy`, `./xraya.sh add/remove <name>` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
+| xraya | `./xraya.sh deploy` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
 
 Servers hold no copy of this repo: a workstation evaluates the config and the server builds and
 activates it. Every build records its commit: `nixos-version --configuration-revision`.

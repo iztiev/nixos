@@ -76,12 +76,12 @@ makes it a recipient in `.sops.yaml` and re-encrypts `secrets/` with the admin k
 alone decrypts them, then runs `nixos-install`. The admin key is not copied to the new system.
 Continue with step 6 after rebooting.
 
-After the first boot, from `~/nixos`:
-
-```bash
-cp /etc/ssh/ssh_host_ed25519_key.pub keys/hosts/rhea.pub     # so the other machines trust the new host key
-git add -A && git commit -m "rhea: reinstall" && git push
-```
+**Host key:** the script puts back rhea's SSH host key from `secrets/hostkeys/rhea.yaml`, so the
+secrets and the other machines' trust stay as they are and a reinstall changes nothing in the repo.
+Without a stored key it makes a new one, stores it, and updates `.sops.yaml`, the secrets and
+`keys/hosts/rhea.pub`; then, after the first boot, commit and push from `~/nixos` (the script lists
+the files) and rebuild the other machines. Store the key of the running rhea once with
+`./save-host-key.sh` (on rhea).
 
 The manual steps below do the same thing, for when you need to intervene.
 

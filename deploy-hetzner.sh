@@ -5,7 +5,6 @@
 #   ./deploy-hetzner.sh <host> [extra nixos-anywhere options]
 #   ./deploy-hetzner.sh --new-host-key <host>   reinstall with a new host key
 #   ./deploy-hetzner.sh --kexec-only <host>     look at the disks, write nothing
-#   ./deploy-hetzner.sh --save-host-key <host>  keep a running host's key (once)
 #
 # The server must first run a Hetzner system that lets root in with
 # ~/.ssh/id_hetzner: Rescue, or a Rebuild with Ubuntu, in the Hetzner Console
@@ -32,8 +31,7 @@
 # stay encrypted for it, so a reinstall changes nothing in the repo, and the
 # workstations keep trusting it (keys/hosts/<host>.pub). Only the first
 # install, or --new-host-key, makes a new one.
-# --save-host-key: copy the host key of the running NixOS <host> (sudo
-# password asked) into that file, for a host installed before this existed.
+# ./save-host-key.sh <host> stores the key of a host installed before this.
 #
 # Otherwise, in order (the disk is wiped only in step 3):
 #   1. reuses the stored SSH host key, or creates (and stores) a new one: the
@@ -62,17 +60,16 @@ green() { printf '\e[1;32m%s\e[0m\n' "$*"; }
 step()  { printf '\n\e[1;34m==> %s\e[0m\n' "$*"; }
 die()   { red "ERROR: $*"; exit 1; }
 
-KEXEC_ONLY=0 NEW_KEY=0 SAVE_KEY=0
+KEXEC_ONLY=0 NEW_KEY=0
 while [[ "${1:-}" == --* ]]; do
   case $1 in
     --kexec-only)    KEXEC_ONLY=1 ;;
     --new-host-key)  NEW_KEY=1 ;;
-    --save-host-key) SAVE_KEY=1 ;;
     *) die "unknown option $1" ;;
   esac
   shift
 done
-[ $# -ge 1 ] || die "usage: $0 [--kexec-only|--new-host-key|--save-host-key] <host> [nixos-anywhere options]"
+[ $# -ge 1 ] || die "usage: $0 [--kexec-only|--new-host-key] <host> [nixos-anywhere options]"
 HOST=$1
 shift
 
@@ -104,24 +101,6 @@ store_host_key() {
   mv "$TMP/hostkey.yaml" "$HOSTKEY_FILE"
   git add -N "$HOSTKEY_FILE"
 }
-
-# ── Save a running host's key ────────────────────────────────────────────────
-if [ "$SAVE_KEY" -eq 1 ]; then
-  [ -f "$ADMIN_KEY" ] || die "no admin age key at $ADMIN_KEY"
-  [ -f "keys/hosts/$HOST.pub" ] || die "no keys/hosts/$HOST.pub to check the key against"
-  step "Saving the host key of $HOST into $HOSTKEY_FILE"
-  read -rsp "iztiev's sudo password on $HOST: " pw; echo
-  ( umask 077
-    printf '%s\n' "$pw" | ssh "$HOST" 'sudo -S -p "" cat /etc/ssh/ssh_host_ed25519_key' > "$TMP/key"
-  ) || die "could not read /etc/ssh/ssh_host_ed25519_key on $HOST"
-  unset pw
-  # Only the key this repo already trusts for $HOST
-  [ "$(ssh-keygen -y -f "$TMP/key" | cut -d' ' -f1-2)" = "$(cut -d' ' -f1-2 "keys/hosts/$HOST.pub")" ] \
-    || die "$HOST's host key doesn't match keys/hosts/$HOST.pub; not saved"
-  store_host_key "$TMP/key"
-  green "Saved. Commit and push $HOSTKEY_FILE; reinstalls of $HOST now keep this key."
-  exit 0
-fi
 
 # id_hetzner with a passphrase: unlock it once in this run's own ssh-agent,
 # and don't hand it to nixos-anywhere: with -i it runs ssh-keygen on its copy

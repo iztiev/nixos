@@ -57,9 +57,12 @@ What it asks and does:
 4. **The admin age key:** type it (shown as you type). It **verifies the key decrypts the secrets
    before anything is wiped**.
 5. **`WIPE`:** disko partitions and formats the disk.
-6. It copies the repo into the new system, generates `hardware-configuration.nix` if thea's is still
-   a placeholder, creates thea's SSH host key, makes it a recipient in `.sops.yaml`, re-encrypts
-   `secrets/` and checks the host key alone can decrypt them. The admin key isn't copied over.
+6. It copies the repo into the new system and generates `hardware-configuration.nix` if thea's is
+   still a placeholder. It puts back thea's SSH host key from `secrets/hostkeys/thea.yaml`, so the
+   secrets and the other machines' trust stay as they are. Without a stored key it makes and stores
+   a new one, makes it a recipient in `.sops.yaml`, re-encrypts `secrets/` and writes
+   `keys/hosts/thea.pub`. Either way it checks the host key alone can decrypt the secrets. The admin
+   key isn't copied over.
 7. `nixos-install`. Most packages download, but the patched kernel is **compiled on thea** (no binary
    cache has it): expect a long wait here.
 
@@ -71,14 +74,11 @@ Reboot and pull the USB stick. systemd-boot starts NixOS with the device tree.
 2. **Wi-Fi:** Omarchy's iwd connections aren't carried over (only NetworkManager ones are): connect
    with `nmtui` or the COSMIC panel. Store the password for all users, so thea is online before
    login too (e.g. for SSH).
-3. **Record what the install changed**, from `~/nixos`:
-   ```bash
-   cp /etc/ssh/ssh_host_ed25519_key.pub keys/hosts/thea.pub   # so the other machines trust thea's new host key
-   git add -A && git commit -m "thea: reinstall" && git push
-   ```
-   That commits `.sops.yaml`, `secrets/`, `keys/hosts/thea.pub` and, if they were placeholders,
-   `hardware-configuration.nix` and `disko.nix`. Then `rebuild` rhea, so it trusts thea's new host
-   key. xraya needs nothing: thea's proxy identity is in the secrets and doesn't change.
+3. **If the install made a new host key** (it says so at the end, and lists the changed files):
+   from `~/nixos`, `git add -A && git commit -m "thea: install" && git push`, then `rebuild` rhea
+   so it trusts thea's new host key. With the stored key reused there's nothing to commit.
+4. **Once, if thea's key isn't stored yet** (`secrets/hostkeys/thea.yaml` missing): run
+   `./save-host-key.sh` on thea, commit and push, so the next reinstall keeps it.
 
 ## Checking it
 

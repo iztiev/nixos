@@ -1,19 +1,18 @@
 { pkgs, ... }: {
-  home.packages = with pkgs; [
-    # From the nix-claude-code overlay (flake.nix), not nixpkgs: it tracks
-    # upstream releases far more closely than nixpkgs does.
+  # All from the llm-agents overlay (flake.nix), not nixpkgs: it tracks
+  # upstream releases far more closely than nixpkgs does.
+  home.packages = with pkgs.llm-agents; [
     claude-code
 
-    # From the claude-desktop overlay (flake.nix). The plain package, not the
-    # flake's FHS variant: that adds QEMU (~1.5 GB) for Cowork's VM, and runs
-    # the app in a container where Claude Code sessions it starts get no sudo
-    # and no /etc/ssh. So here Cowork reports missing virtualization tools.
+    # Runs in a container (bubblewrap) that also holds the tools for Cowork's
+    # VM. Claude Code sessions started from the app inherit it, so sudo does
+    # not work in them; host /etc (SSH, git config) is passed through.
     claude-desktop
 
-    # Google's Antigravity, from the llm-agents overlay (flake.nix). agy is
-    # the terminal agent for personal Google accounts (free, AI Pro/Ultra);
-    # Gemini CLI now serves only enterprise Code Assist, so it's not here.
-    llm-agents.antigravity-cli  # agy
-    llm-agents.antigravity-hub  # the Antigravity app
+    # Google's Antigravity. agy is the terminal agent for personal Google
+    # accounts (free, AI Pro/Ultra); Gemini CLI now serves only enterprise
+    # Code Assist, so it's not here.
+    antigravity-cli  # agy
+    antigravity-hub  # the Antigravity app
   ];
 }

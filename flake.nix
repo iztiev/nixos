@@ -52,20 +52,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nix-claude-code = {
-      url = "github:ryoppippi/nix-claude-code";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # Claude Desktop: Anthropic's official .deb, repackaged (unofficial flake).
-    # A bot bumps it to each new release; `nix flake update` picks it up.
-    claude-desktop = {
-      url = "github:aaddrick/claude-desktop-debian";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # AI coding tools, bumped daily by a bot (numtide). Used for Google's
-    # Antigravity CLI (agy) and app; nixpkgs trails their releases.
+    # AI coding tools, bumped daily by a bot (numtide): Claude Code, Claude
+    # Desktop, Google's Antigravity CLI (agy) and app. nixpkgs trails their
+    # releases; `nix flake update llm-agents` picks up new ones.
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -93,8 +82,6 @@
           inputs.izosevka.nixosModules.default
           {
             nixpkgs.overlays = [
-              inputs.nix-claude-code.overlays.default
-              inputs.claude-desktop.overlays.default
               # Packages under pkgs.llm-agents.*, built with this nixpkgs.
               inputs.llm-agents.overlays.shared-nixpkgs
             ];

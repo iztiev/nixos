@@ -349,6 +349,6 @@ claude --version              # Claude Code available
 |---|---|
 | Browsers | Firefox (uBlock Origin + Stylus), Chromium |
 | Development | Zed |
-| AI | Claude Code (via `nix-claude-code` overlay) |
+| AI | Claude Code, Claude Desktop, Antigravity (`agy` and app), via the `llm-agents` overlay |
 | Utilities | htop, ripgrep, fd, unzip |
 | Shell | Bash + completion, `rebuild` / `update` aliases |

@@ -22,6 +22,11 @@
 
   roles.desktop.enable = true;
 
+  # Home Manager parts that only fit thea: its screen at 125%.
+  home-manager.users.iztiev.imports = [
+    ./home/cosmic-displays.nix
+  ];
+
   # ── Desktop Environment ──
   services.kde.enable = false;
   services.cosmic.enable = true;

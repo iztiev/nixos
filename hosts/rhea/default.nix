@@ -13,9 +13,11 @@
 
   roles.desktop.enable = true;
 
-  # Home Manager parts that only fit rhea: its two monitors' layout.
+  # Home Manager parts that only fit rhea: its two monitors' layout, and no
+  # screen-off (so no auto-lock) on idle.
   home-manager.users.iztiev.imports = [
     ./home/cosmic-displays.nix
+    ./home/cosmic-idle.nix
     ./home/kde-displays.nix
   ];
 
@@ -26,7 +28,7 @@
 
   # ── Never sleep ──
   # No suspend or hibernate at all, including COSMIC's idle suspend
-  # (modules/nixos/hardware/never-sleep.nix). The screen still turns off when idle.
+  # (modules/nixos/hardware/never-sleep.nix). Screen-off (and so auto-lock) is off too: home/cosmic-idle.nix.
   services.never-sleep.enable = true;
 
   # ── Desktop Environment ──

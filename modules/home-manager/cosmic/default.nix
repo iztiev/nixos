@@ -4,6 +4,8 @@
     ./input.nix
     ./tray.nix
     ./panels.nix
+    ./gtk.nix
+    ./keyboard-backlight.nix
     ./style.nix
     ./catppuccin.nix
     ./files.nix

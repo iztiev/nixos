@@ -52,10 +52,11 @@ lib.mkIf osConfig.services.cosmic.enable {
               "com.system76.CosmicAppList"
             ]
             # Right: the tray, with the clock at the far edge (KDE: systemTray,
-            # digitalClock). No battery: this is a desktop. COSMIC has no
+            # digitalClock). Battery (with the power profiles) only on laptops
+            # (roles.laptop). COSMIC has no
             # "show desktop" applet, so KDE's showdesktop has no counterpart.
             # Tiling: toggles stacked (floating) / tiled windows per workspace.
-            [
+            ([
               "com.system76.CosmicAppletTiling"
               "com.system76.CosmicAppletInputSources"
               "com.system76.CosmicAppletStatusArea"
@@ -63,9 +64,12 @@ lib.mkIf osConfig.services.cosmic.enable {
               "com.system76.CosmicAppletNetwork"
               "com.system76.CosmicAppletBluetooth"
               "com.system76.CosmicAppletNotifications"
+            ]
+            ++ lib.optional osConfig.roles.laptop.enable "com.system76.CosmicAppletBattery"
+            ++ [
               "com.system76.CosmicAppletPower"
               "com.system76.CosmicAppletTime"
-            ]
+            ])
           ];
         };
       };

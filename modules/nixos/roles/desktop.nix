@@ -7,6 +7,10 @@ with lib;
   options.roles.desktop.enable =
     mkEnableOption "the graphical workstation role (desktops and laptops)";
 
+  # Machines with a battery: the battery applet in the COSMIC panel
+  # (home-manager/cosmic/panels.nix).
+  options.roles.laptop.enable = mkEnableOption "laptop parts (battery applet)";
+
   config = mkIf config.roles.desktop.enable {
     nixpkgs.config.permittedInsecurePackages = [
       "electron-39.8.10"

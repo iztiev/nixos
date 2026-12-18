@@ -15,8 +15,9 @@
   networking.hostName = "thea";
 
   roles.desktop.enable = true;
+  roles.laptop.enable = true;    # battery applet in the panel
 
-  # Home Manager parts that only fit thea: its screen at 125%.
+  # Home Manager parts that only fit thea: its screen at 125%, 60 Hz.
   home-manager.users.iztiev.imports = [
     ./home/cosmic-displays.nix
   ];
@@ -57,6 +58,32 @@
   # linux-firmware for the generic Glymur blobs (GPU, Wi-Fi); the module adds
   # the ASUS-specific ones.
   hardware.enableRedistributableFirmware = true;
+
+  # ── Battery and power ──
+  # Charge to 80% only: a laptop mostly on the charger keeps its battery
+  # healthier. Set as the battery appears (it comes up late, once the ADSP
+  # firmware runs). system76-power can't do it here: it only knows System76
+  # firmware. For a full charge once:
+  #   echo 100 | sudo tee /sys/class/power_supply/qcom-battmgr-bat/charge_control_end_threshold
+  services.udev.extraRules = ''
+    SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="80"
+  '';
+
+  # Start in Power Saver. system76-power (COSMIC's power daemon, also behind
+  # the battery applet's profile switch) always starts in Balanced. On this
+  # CPU Power Saver means the "conservative" governor and at most 50% of the
+  # top clock; it also turns the keyboard backlight off. Switch profiles in
+  # the battery applet; the next boot is back in Power Saver.
+  systemd.services.power-saver-at-boot = {
+    description = "Switch system76-power to the Power Saver (battery) profile";
+    after = [ "system76-power.service" ];
+    requires = [ "system76-power.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.system76-power}/bin/system76-power profile battery";
+    };
+  };
 
   # ── Docker ──
   # Rootless, like rhea, but no GPU access (useNvidiaGpu): no NVIDIA here.

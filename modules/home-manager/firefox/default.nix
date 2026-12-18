@@ -60,8 +60,9 @@
         "browser.ping-centre.telemetry" = false;
         "toolkit.telemetry.enabled" = false;
 
-        # Zoom settings
-        "layout.css.devPixelsPerPx" = "1.0";
+        # Zoom settings. Interface scale follows the system (-1): 100% on
+        # rhea, 125% on thea. Pages get 150% on top of it.
+        "layout.css.devPixelsPerPx" = "-1.0";
         "browser.zoom.siteSpecific" = true;  # Remember per-site zoom levels
         "browser.zoom.full" = true;          # Full page zoom (not text-only)
         "zoom.defaultPercent" = 150;

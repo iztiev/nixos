@@ -1,8 +1,9 @@
 { config, lib, pkgs, osConfig, ... }:
 
 let
-  # Built-in 16" OLED (2880x1800) at 125%, the scale used under Windows; COSMIC
-  # would otherwise pick its own (probably 200%). A second screen comes later.
+  # Built-in 16" OLED (2880x1800) at 125% (the scale used under Windows) and
+  # 60 Hz; COSMIC would otherwise pick its own (probably 200%). A second screen
+  # comes later.
   #
   # COSMIC only applies a saved layout whose monitors match exactly: connector,
   # make and model as cosmic-comp reads them (the model really ends in a space),
@@ -12,7 +13,9 @@ let
     make = "Samsung Display Corp.";
     model = "ATNA60HR07-0 ";
     width = 2880; height = 1800;
-    refresh = 120000;   # millihertz, as in outputs.ron: Some(120000)
+    # 60 Hz instead of the panel's 120 Hz, to save power. Millihertz, as in
+    # outputs.ron (the panel offers 120000 and 60000).
+    refresh = 60000;
   };
 
   outputsRon = p: pkgs.writeText "cosmic-outputs.ron" ''

@@ -1,8 +1,7 @@
 # thea: ASUS Zenbook A16 (UX3607OA), Snapdragon X2 Elite Extreme, aarch64.
 # NixOS only: Windows is removed (1 TB is too little to split usefully).
 #
-# Not installed yet. install.sh generates hardware-configuration.nix and puts
-# thea's host key into .sops.yaml.
+# Installed from the Omarchy live USB with install.sh: see README.md.
 { config, pkgs, lib, inputs, ... }:
 {
   imports = [

@@ -1,0 +1,224 @@
+# rhea: install guide
+
+AMD + NVIDIA RTX 4080 Super desktop (Gigabyte X870 GAMING X WIFI7), NixOS next to Windows 11 on a
+separate SSD, Lanzaboote Secure Boot. Its config is `hosts/rhea/default.nix`; the rest of the fleet is
+described in the [main README](../../README.md).
+
+## Fresh installation (dual-boot with Windows on a separate SSD)
+
+| Disk | Model | Role |
+|---|---|---|
+| NixOS | Patriot P400L 4TB | **wiped** and reinstalled |
+| Windows 11 | Samsung SSD 980 1TB | left alone: own ESP, boots natively |
+
+The disk layout is declared in `hosts/rhea/disko.nix` (GPT: 2G ESP + ext4 root, no encryption). disko
+partitions the disk at install time and generates `fileSystems` for the running system, so there's
+nothing to hand-edit in `hardware-configuration.nix`.
+
+### 0. Before leaving Windows
+
+- **Back up the Patriot (D: "Data").** The whole disk gets wiped.
+- BitLocker on C: must be off or suspended, because the key change in step 6 would trigger recovery.
+  Check with `manage-bde -status C:` (admin). To suspend: `manage-bde -protectors -disable C: -RebootCount 0`,
+  then resume afterwards with `manage-bde -protectors -enable C:`.
+- Have the sops **admin age key** (`AGE-SECRET-KEY-1…`) at hand (password manager / USB). The install
+  needs it to re-encrypt the secrets for the new machine's host key. Without
+  that there is no login: `users.mutableUsers = false` and the password comes from sops.
+- Flash the NixOS **minimal ISO** (unstable or 25.11, x86_64) to a USB stick (Rufus, dd mode).
+
+### 1. Firmware: put Secure Boot into Setup Mode
+
+Board: **Gigabyte X870 GAMING X WIFI7**, AMI firmware, BIOS **F11** (Secure Boot is currently on,
+with the factory Microsoft keys). Do this **after** the Windows reset, right before booting the USB stick.
+
+> Want a newer BIOS? Flash it (Q-Flash) **now**, before this step. A BIOS update restores the factory keys
+> and wipes your enrolled ones. After the install, that means redoing this step and step 6.
+
+1. Plug in the NixOS USB stick. Reboot and press **DEL** repeatedly to enter the BIOS.
+2. If you see the simplified *Easy Mode* screen, press **F2** to switch to *Advanced Mode*.
+3. **Boot** tab → check that **CSM Support** is *Disabled* (it must be for Secure Boot; it already is if Windows boots with Secure Boot on).
+4. **Boot** tab → **Secure Boot** (submenu):
+   1. Leave **Secure Boot** = *Enabled*.
+   2. Set **Secure Boot Mode** = *Custom*. This reveals the key options.
+   3. Choose **Reset To Setup Mode** (AMI's "delete all Secure Boot variables") → confirm **Yes**.
+      If it then asks "Reset without saving?", answer **No**. The keys are already erased; you save with F10 below.
+      Do **not** choose *Restore Factory Keys*.
+   4. Check the screen: **System Mode** = *Setup*, and the status reads *Not Active*. That is expected:
+      with no Platform Key the firmware checks nothing, so the unsigned installer boots.
+5. **F10** → Save & Exit → Yes.
+6. While it reboots, press **F12** (boot menu) and pick **UEFI: \<your USB stick\>**. Do not pick the entry without "UEFI:".
+
+Menu wording may shift slightly between BIOS versions. Look for "Reset To Setup Mode" or "Delete All Secure Boot Variables"
+under Boot → Secure Boot (Key Management). Nothing else in the firmware needs to change for the rest of the install.
+
+### Automated: `install.sh` (does steps 2–5 for you)
+
+After booting the ISO:
+
+```bash
+sudo -i
+nmtui                                  # connect to WiFi
+bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
+```
+
+`iztiev.dev/nixos/install.sh` redirects to the script on GitHub. If it's unreachable, use
+`https://raw.githubusercontent.com/iztiev/nixos/main/install.sh` directly.
+
+The script clones the repo and asks which machine to install (answer `rhea`). It checks the disk from
+`hosts/<machine>/disko.nix` against the hardware, or asks for it if that file still has a placeholder. For rhea
+it also checks the Windows disk, and refuses to continue if either is missing, if both point at the same
+device, or if the Windows disk has no EFI partition. It then
+asks you to type the admin age key (shown as you type, so you can check it) and **verifies that it decrypts the secrets before anything is wiped**. Type `WIPE`
+to run disko. It uses the GitHub SSH key from the secrets for private flake inputs (none right now),
+for this run only. It copies the repo and the WiFi connection into `/mnt`, generates
+`hardware-configuration.nix` if the machine's is still a placeholder, creates the new system's SSH host key,
+makes it a recipient in `.sops.yaml` and re-encrypts `secrets/` with the admin key, checks that the host key
+alone decrypts them, then runs `nixos-install`. The admin key is not copied to the new system.
+Continue with step 6 after rebooting.
+
+After the first boot, from `~/nixos`:
+
+```bash
+cp /etc/ssh/ssh_host_ed25519_key.pub keys/hosts/rhea.pub     # so the other machines trust the new host key
+git add -A && git commit -m "rhea: reinstall" && git push
+```
+
+The manual steps below do the same thing, for when you need to intervene.
+
+### 2. Network, repo, check disk names
+
+```bash
+sudo -i
+nmtui                                  # Activate a connection → your 5 GHz network
+# if nmtui is missing on your ISO: wpa_passphrase "SSID" "PASSWORD" > /etc/wpa_supplicant.conf && systemctl restart wpa_supplicant
+ping -c3 nixos.org
+nix-shell -p git                       # git isn't on the minimal ISO
+git clone https://github.com/iztiev/nixos /tmp/nixos
+
+ls -l /dev/disk/by-id/ | grep -e Patriot -e eui.002538db31a00ce3
+```
+
+Both of these must exist, and point at different disks:
+
+| Path | Must be | Used by |
+|---|---|---|
+| `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `hosts/rhea/disko.nix` |
+| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `KEEP_DISK` for rhea in `install.sh` (kept, never wiped) |
+
+If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
+NVMe numbering (`nvme0n1`/`nvme1n1`) can swap between boots, so only the by-id names are reliable.
+
+### 3. Partition, format and mount with disko
+
+```bash
+nix --experimental-features 'nix-command flakes' run github:nix-community/disko/latest -- \
+  --mode destroy,format,mount --flake /tmp/nixos#rhea
+```
+
+It asks for confirmation before wiping. Result: ESP on `/mnt/boot`, ext4 root on `/mnt`.
+
+### 4. Repo and sops host key into the new system
+
+```bash
+mkdir -p /mnt/home/iztiev /mnt/var/lib/sops-nix
+cp -a /tmp/nixos /mnt/home/iztiev/nixos
+nix-shell -p git --run "git -C /mnt/home/iztiev/nixos remote set-url origin git@github.com:iztiev/nixos.git"   # push over SSH later
+
+# Carry the WiFi connection over, so the new system is online at first boot
+# (NetworkManager keyfiles work the same with the iwd backend used by the config)
+mkdir -p /mnt/etc/NetworkManager/system-connections
+cp /etc/NetworkManager/system-connections/*.nmconnection /mnt/etc/NetworkManager/system-connections/
+chmod 600 /mnt/etc/NetworkManager/system-connections/*
+
+```
+
+The new system decrypts its secrets with its own SSH host key. Create it now and re-encrypt the secrets for it,
+using the admin key (kept only in this live session's `/tmp`):
+
+```bash
+mkdir -p /mnt/etc/ssh
+ssh-keygen -q -t ed25519 -N "" -C root@rhea -f /mnt/etc/ssh/ssh_host_ed25519_key
+nix-shell -p ssh-to-age sops
+cd /mnt/home/iztiev/nixos
+R=$(ssh-to-age < /mnt/etc/ssh/ssh_host_ed25519_key.pub)
+sed -i "s|^\(  - &rhea \)age1[a-z0-9]*|\1$R|" .sops.yaml      # rhea's line now names the new key
+cat > /tmp/admin.txt; chmod 600 /tmp/admin.txt                    # paste AGE-SECRET-KEY-1…, then Ctrl-D
+for f in secrets/*.yaml; do SOPS_AGE_KEY_FILE=/tmp/admin.txt sops updatekeys -y "$f"; done
+```
+
+**Check the host key before installing.** If it can't decrypt, there is no login: root is locked and your
+password comes from sops.
+
+```bash
+ssh-to-age -private-key -i /mnt/etc/ssh/ssh_host_ed25519_key -o /tmp/host-age.txt
+HOME=/var/empty SOPS_AGE_KEY_FILE=/tmp/host-age.txt sops -d --extract '["iztiev-password"]' secrets/common.yaml >/dev/null && echo KEY OK
+rm /tmp/host-age.txt /tmp/admin.txt
+```
+
+It must print `KEY OK`. If it doesn't, check that `.sops.yaml` got the new key and `updatekeys` ran without errors.
+After the first boot, commit and push `.sops.yaml` and `secrets/` from `~/nixos`.
+
+### 5. Install
+
+```bash
+nixos-install --flake /mnt/home/iztiev/nixos#rhea --no-root-passwd
+reboot          # pull the USB stick
+```
+
+`--no-root-passwd`: root stays locked. Use `sudo` as `iztiev`, whose password comes from sops.
+`~/nixos` is copied in as root; an activation script in the config gives it to `iztiev` (already during the install, then at every boot and switch).
+If `flake.lock` was missing an input (e.g. `disko`), Nix adds it during the build. Commit the updated lock afterwards.
+
+### 6. First boot: Secure Boot happens automatically
+
+Lanzaboote (`modules/nixos/hardware/secure-boot.nix`) handles it:
+
+1. **Boot 1:** the unsigned boot entries start (Setup Mode). `generate-sb-keys` creates keys in `/var/lib/sbctl`,
+   `prepare-sb-auto-enroll` writes `PK/KEK/db.auth` (with Microsoft keys) to `/boot/loader/keys/auto`,
+   re-signs everything and **reboots automatically**.
+2. **Boot 2:** systemd-boot enrolls the keys into the firmware and Secure Boot is now enforcing.
+
+Verify:
+
+```bash
+sbctl status      # Setup Mode: Disabled, Secure Boot: Enabled, Vendor Keys: microsoft
+sbctl verify      # all files signed
+bootctl status
+```
+
+Windows is not listed in the systemd-boot menu by design. Boot it from the firmware boot menu (F12 on this
+Gigabyte board) → *Windows Boot Manager*. Pick it once to confirm it still boots: it is signed by Microsoft,
+whose keys were enrolled.
+
+> Back up `/var/lib/sbctl` (e.g. into your password manager / sops). With it, a future reinstall can
+> restore the same keys and skip the firmware reset.
+
+### Troubleshooting
+
+- **No login / wrong password:** the secrets weren't encrypted for this machine's SSH host key. Boot an older
+  generation or the ISO; on a machine with the admin key, put this host's `ssh-to-age` recipient in `.sops.yaml`,
+  run `sops updatekeys` on `secrets/*.yaml`, then rebuild.
+- **Keys never enrolled** (`sbctl status` shows Setup Mode: Enabled + Secure Boot: Disabled after two boots):
+  firmware wasn't in Setup Mode. Redo step 1 (Boot → Secure Boot → Reset To Setup Mode) and reboot; systemd-boot enrolls on that boot.
+- **Keys gone after a BIOS update:** Q-Flash restores the factory keys. NixOS won't boot with Secure Boot on (unknown signature).
+  Redo step 1 and reboot; the keys in `/var/lib/sbctl` are enrolled again automatically.
+- **Black screen / no POST after enrollment:** Microsoft keys missing for the GPU option ROM. Clear CMOS to recover
+  (CLR_CMOS jumper/button on the board, see the manual). `includeMicrosoftKeys` must stay `true`.
+- **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
+  If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
+  before login (e.g. for SSH), not only after your session starts.
+- **Booting Windows:** use the firmware boot menu (F12 on this Gigabyte board) → *Windows Boot Manager*. NixOS
+  deliberately adds no Windows entry to systemd-boot; Windows boots from its own ESP on the Samsung.
+
+---
+
+## Verifying the system
+
+```bash
+nvidia-smi                    # NVIDIA driver loaded
+echo $XDG_SESSION_TYPE        # wayland
+sudo bootctl status           # Secure Boot: enabled
+lsblk -f                      # nvme ESP (vfat) + root (ext4)
+fc-list | grep Izosevka       # Izosevka font present
+claude --version              # Claude Code available
+```

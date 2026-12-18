@@ -1,5 +1,5 @@
 {
-  description = "NixOS RHEA";
+  description = "NixOS fleet: rhea, thea, gaia, xraya";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

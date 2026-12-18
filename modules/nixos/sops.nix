@@ -4,17 +4,20 @@
         inputs.sops-nix.nixosModules.sops
     ];
 
-    # The core part (age key, user passwords) is needed by every host. The
-    # personal part (emails, Nexus credentials, SSH private keys, and the
-    # git/netrc/npm/pip files built from them) belongs on workstations only.
-    # Home Manager's secrets-links.nix and git include follow this option.
+    # Secrets are split by who may read them (recipients in .sops.yaml):
+    #   secrets/common.yaml       every host: user passwords
+    #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
+    #                             private keys (+ the git/netrc/npm/pip files
+    #                             built from them), VLESS (xray.nix), WiFi
+    # The personal part follows this option, and so do Home Manager's
+    # secrets-links.nix and git include.
     options.secrets.personal.enable =
         lib.mkEnableOption "personal workstation secrets (emails, Nexus, SSH private keys)";
 
-    # Every secret value in secrets.yaml must be a YAML string: sops-install-secrets
+    # Every secret value must be a YAML string: sops-install-secrets
     # rejects ints/bools ("the value of key '' is not a string") before rendering any
     # template, so quote numeric values like ports. `sops set` writes them correctly:
-    #   sops set secrets.yaml '["vless-port"]' '"443"'
+    #   sops set secrets/workstation.yaml '["vless-port"]' '"443"'
     #
     # No secret or template here may set `path` under /home/iztiev. sops-nix runs
     # as root before Home Manager, and would create missing parents (~/.ssh,
@@ -23,9 +26,16 @@
     config = lib.mkMerge [
       {
         sops = {
-            age.keyFile = "/var/lib/sops-nix/key.txt";
+            # Each host decrypts with its own SSH host key, converted to an age
+            # key at activation; its age recipient is listed in .sops.yaml. No
+            # shared key on disk: the admin key that decrypts everything stays
+            # with the person editing secrets. (The host key is created by
+            # install.sh before installing, so secrets work from the first boot.)
+            age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+            age.keyFile = null;
+            gnupg.sshKeyPaths = [ ];   # no GPG: don't import the RSA host key
 
-            defaultSopsFile = ../../secrets.yaml;
+            defaultSopsFile = ../../secrets/common.yaml;
             validateSopsFiles = false;
 
             secrets = {
@@ -42,7 +52,7 @@
 
       (lib.mkIf config.secrets.personal.enable {
         sops = {
-            secrets = {
+            secrets = lib.mapAttrs (_: s: { sopsFile = ../../secrets/workstation.yaml; } // s) {
                 email-gmail = {
                     owner = "iztiev";
                     mode = "0400";

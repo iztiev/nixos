@@ -21,7 +21,7 @@ modules/
     nvidia.nix                  # NVIDIA, open module, Wayland vars (hardware.nvidia-custom.enable)
     secure-boot.nix             # Lanzaboote replaces systemd-boot (boot.secure-boot.enable)
     printer-scanner.nix         # CUPS, Epson drivers, scanning (services.printer-scanner.enable)
-    sops.nix                    # Age key + passwords; personal secrets (secrets.personal.enable)
+    sops.nix                    # Host-key decryption, passwords; personal secrets (secrets.personal.enable)
     never-sleep.nix             # No suspend/hibernate at all (services.never-sleep.enable)
     kde.nix                     # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
     cosmic.nix                  # COSMIC + COSMIC Greeter (services.cosmic.enable)
@@ -29,6 +29,8 @@ modules/
   home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
+secrets/                        # sops files: common.yaml, workstation.yaml (see Secrets)
+.sops.yaml                      # Who can decrypt what: admin key + each host's key
 overlays/default.nix            # Custom nixpkgs overlays (empty stub)
 pkgs/default.nix                # Custom derivations (empty stub)
 ```
@@ -52,8 +54,9 @@ nothing to hand-edit in `hardware-configuration.nix`.
 - BitLocker on C: must be off or suspended, because the key change in step 6 would trigger recovery.
   Check with `manage-bde -status C:` (admin). To suspend: `manage-bde -protectors -disable C: -RebootCount 0`,
   then resume afterwards with `manage-bde -protectors -enable C:`.
-- Have the **age secret key** for sops (`AGE-SECRET-KEY-1…`) at hand (password manager / USB).
-  Without it there is no login: `users.mutableUsers = false` and the password comes from sops.
+- Have the sops **admin age key** (`AGE-SECRET-KEY-1…`) at hand (password manager / USB). The install
+  needs it to re-encrypt the secrets for the new machine's host key (see [Secrets](#secrets)). Without
+  that there is no login: `users.mutableUsers = false` and the password comes from sops.
 - Flash the NixOS **minimal ISO** (unstable or 25.11, x86_64) to a USB stick (Rufus, dd mode).
 
 ### 1. Firmware: put Secure Boot into Setup Mode
@@ -96,8 +99,10 @@ bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
 
 The script clones the repo and checks both disk names against the hardware. It refuses to continue if
 either is missing, if both point at the same device, or if the Windows disk has no EFI partition. It then
-asks you to type the age key (shown as you type, so you can check it) and **verifies that it decrypts `secrets.yaml` before anything is wiped**. Type `WIPE`
-to run disko. It copies the repo, the key and the WiFi connection into `/mnt`, then runs `nixos-install`.
+asks you to type the admin age key (shown as you type, so you can check it) and **verifies that it decrypts the secrets before anything is wiped**. Type `WIPE`
+to run disko. It copies the repo and the WiFi connection into `/mnt`, creates the new system's SSH host key,
+makes it a recipient in `.sops.yaml` and re-encrypts `secrets/` with the admin key, checks that the host key
+alone decrypts them, then runs `nixos-install`. The admin key is not copied to the new system.
 Continue with step 6 after rebooting.
 
 The manual steps below do the same thing, for when you need to intervene.
@@ -134,7 +139,7 @@ nix --experimental-features 'nix-command flakes' run github:nix-community/disko/
 
 It asks for confirmation before wiping. Result: ESP on `/mnt/boot`, ext4 root on `/mnt`.
 
-### 4. Repo and sops key into the new system
+### 4. Repo and sops host key into the new system
 
 ```bash
 mkdir -p /mnt/home/iztiev /mnt/var/lib/sops-nix
@@ -147,17 +152,33 @@ mkdir -p /mnt/etc/NetworkManager/system-connections
 cp /etc/NetworkManager/system-connections/*.nmconnection /mnt/etc/NetworkManager/system-connections/
 chmod 600 /mnt/etc/NetworkManager/system-connections/*
 
-cat > /mnt/var/lib/sops-nix/key.txt    # paste AGE-SECRET-KEY-1…, then Ctrl-D
-chmod 600 /mnt/var/lib/sops-nix/key.txt
 ```
 
-**Check the key before installing.** A wrong key means no login: root is locked and your password comes from sops.
+The new system decrypts its secrets with its own SSH host key. Create it now and re-encrypt the secrets for it,
+using the admin key (kept only in this live session's `/tmp`):
 
 ```bash
-nix-shell -p sops --run 'SOPS_AGE_KEY_FILE=/mnt/var/lib/sops-nix/key.txt sops -d --extract "[\"iztiev-password\"]" /tmp/nixos/secrets.yaml >/dev/null && echo KEY OK'
+mkdir -p /mnt/etc/ssh
+ssh-keygen -q -t ed25519 -N "" -C root@rhea -f /mnt/etc/ssh/ssh_host_ed25519_key
+nix-shell -p ssh-to-age sops
+cd /mnt/home/iztiev/nixos
+R=$(ssh-to-age < /mnt/etc/ssh/ssh_host_ed25519_key.pub)
+sed -i "s|^\(  - &rhea \)age1[a-z0-9]*|\1$R|" .sops.yaml      # rhea's line now names the new key
+cat > /tmp/admin.txt; chmod 600 /tmp/admin.txt                    # paste AGE-SECRET-KEY-1…, then Ctrl-D
+for f in secrets/*.yaml; do SOPS_AGE_KEY_FILE=/tmp/admin.txt sops updatekeys -y "$f"; done
 ```
 
-It must print `KEY OK`. If it doesn't, re-paste the key (watch for a missing `AGE-SECRET-KEY-1` prefix or trailing characters).
+**Check the host key before installing.** If it can't decrypt, there is no login: root is locked and your
+password comes from sops.
+
+```bash
+ssh-to-age -private-key -i /mnt/etc/ssh/ssh_host_ed25519_key -o /tmp/host-age.txt
+HOME=/var/empty SOPS_AGE_KEY_FILE=/tmp/host-age.txt sops -d --extract '["iztiev-password"]' secrets/common.yaml >/dev/null && echo KEY OK
+rm /tmp/host-age.txt /tmp/admin.txt
+```
+
+It must print `KEY OK`. If it doesn't, check that `.sops.yaml` got the new key and `updatekeys` ran without errors.
+After the first boot, commit and push `.sops.yaml` and `secrets/` from `~/nixos`.
 
 ### 5. Install
 
@@ -196,8 +217,9 @@ whose keys were enrolled.
 
 ### Troubleshooting
 
-- **No login / wrong password:** the age key was missing or wrong. Boot an older generation or the ISO,
-  fix `/var/lib/sops-nix/key.txt`, rebuild.
+- **No login / wrong password:** the secrets weren't encrypted for this machine's SSH host key. Boot an older
+  generation or the ISO; on a machine with the admin key, put this host's `ssh-to-age` recipient in `.sops.yaml`,
+  run `sops updatekeys` on `secrets/*.yaml`, then rebuild.
 - **Keys never enrolled** (`sbctl status` shows Setup Mode: Enabled + Secure Boot: Disabled after two boots):
   firmware wasn't in Setup Mode. Redo step 1 (Boot → Secure Boot → Reset To Setup Mode) and reboot; systemd-boot enrolls on that boot.
 - **Keys gone after a BIOS update:** Q-Flash restores the factory keys. NixOS won't boot with Secure Boot on (unknown signature).
@@ -206,9 +228,35 @@ whose keys were enrolled.
   (CLR_CMOS jumper/button on the board, see the manual). `includeMicrosoftKeys` must stay `true`.
 - **No WiFi after first boot:** the connection wasn't copied in step 4 (e.g. you used `wpa_supplicant`). Run `nmtui` once.
   If you add WiFi from the desktop applet, make it available to all users with the password stored system-wide, so it connects
-  before login (SSH/Tailscale), not only after your session starts.
+  before login (e.g. for SSH), not only after your session starts.
 - **Booting Windows:** use the firmware boot menu (F12 on this Gigabyte board) → *Windows Boot Manager*. NixOS
   deliberately adds no Windows entry to systemd-boot; Windows boots from its own ESP on the Samsung.
+
+---
+
+## Secrets
+
+sops-nix, with files split by which machines may read them (recipients in `.sops.yaml`):
+
+| File | Readable by | Contains |
+|---|---|---|
+| `secrets/common.yaml` | every host | user passwords |
+| `secrets/workstation.yaml` | workstations | emails, Nexus, SSH private keys, VLESS, WiFi |
+| `secrets/hosts/<name>.yaml` | that host (none yet) | host-only secrets |
+
+- **Hosts** decrypt with their own SSH host key (`/etc/ssh/ssh_host_ed25519_key`). No shared key sits on any
+  machine, so one compromised host exposes only the files it is a recipient of.
+- **The admin key** decrypts everything and is used only for editing. Keep it in the password manager, and
+  in `~/.config/sops/age/keys.txt` on machines where you edit secrets (the sops CLI finds it there).
+
+```bash
+sops secrets/workstation.yaml                              # edit (values must be strings)
+nix-shell -p ssh-to-age --run 'ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub'   # a host's recipient
+sops updatekeys -y secrets/common.yaml                     # after changing recipients in .sops.yaml
+```
+
+**Adding a host:** add its recipient as a new `&name` key in `.sops.yaml`, add it to the rules of the files it
+should read, then `sops updatekeys` those files. `install.sh` does this itself for rhea.
 
 ---
 
@@ -233,7 +281,7 @@ COSMIC settings (keyboard `us`/`ru` with Alt+Shift, mouse, display, dock) are se
 ```bash
 # Rebuild and activate
 rebuild
-# (alias for: sudo nixos-rebuild switch --flake ~/nixos#rhea)
+# (alias for: sudo nixos-rebuild switch --flake ~/nixos, which picks the config named after the hostname)
 
 # Update all flake inputs
 update

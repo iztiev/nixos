@@ -7,8 +7,8 @@
     # Install xray package
     environment.systemPackages = with pkgs; [ xray ];
 
-    # Declare VLESS/REALITY secrets
-    sops.secrets = {
+    # Declare VLESS/REALITY secrets (workstation file: only desktops run xray)
+    sops.secrets = lib.mapAttrs (_: s: { sopsFile = ../../secrets/workstation.yaml; } // s) {
       vless-address = { };
       vless-port = { };
       vless-id = { };

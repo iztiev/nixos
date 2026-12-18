@@ -15,9 +15,6 @@
   # Weekly TRIM for SSDs
   services.fstrim.enable = true;
 
-  # ── Tailscale ──
-  services.tailscale.enable = true;
-
   # ── Locale & Time ──
   time.timeZone = "Asia/Almaty";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -28,34 +25,6 @@
 
   # ── Sops Configuration ──
   sops.secrets.iztiev-password.neededForUsers = true;
-
-  # Copy sops age key to ~/.config/sops/age, so the sops CLI works as iztiev
-  systemd.services.copy-sops-key-to-user = {
-    description = "Copy sops age key to iztiev user directory";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "local-fs.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-    script = ''
-      USER_SOPS_DIR="/home/iztiev/.config/sops/age"
-      USER_KEY_FILE="$USER_SOPS_DIR/keys.txt"
-      SYSTEM_KEY_FILE="/var/lib/sops-nix/key.txt"
-
-      if [ -f "$SYSTEM_KEY_FILE" ]; then
-        # Create every level as iztiev: a plain `mkdir -p` would leave
-        # ~/.config owned by root on a fresh install and break Home Manager.
-        install -d -o iztiev -g users -m 0755 /home/iztiev/.config
-        install -d -o iztiev -g users -m 0700 /home/iztiev/.config/sops "$USER_SOPS_DIR"
-        install -o iztiev -g users -m 0600 "$SYSTEM_KEY_FILE" "$USER_KEY_FILE"
-
-        echo "Sops key copied to user directory"
-      else
-        echo "Warning: System sops key not found at $SYSTEM_KEY_FILE"
-      fi
-    '';
-  };
 
   users.mutableUsers = false;
 

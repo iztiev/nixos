@@ -1,7 +1,27 @@
 keys:
-  - &iztiev age14zn6rtd59wnfr25dlnrxhlu2tgg6mug3ne3jcq2t90nqpvylnsyqdejzhu
+  # Admin key: decrypts every file, used only for editing secrets. Lives in the
+  # password manager and in ~/.config/sops/age/keys.txt where secrets are
+  # edited, never in a machine's system.
+  - &admin age14zn6rtd59wnfr25dlnrxhlu2tgg6mug3ne3jcq2t90nqpvylnsyqdejzhu
+  # Hosts: each decrypts with its own SSH host key (/etc/ssh/ssh_host_ed25519_key).
+  #   ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub
+  # install.sh rewrites a host's line when a reinstall creates a new host key.
+  - &rhea age1a6wdrchf6djfmfqrpdhfl9hprczcj8vlln4spvmu6lamqddu2fcsjhdj0e
+
+# After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:
-  - path_regex: secrets.yaml$
+  # Every host: user passwords
+  - path_regex: secrets/common\.yaml$
     key_groups:
       - age:
-        - *iztiev
+          - *admin
+          - *rhea
+  # Workstations (roles.desktop): emails, Nexus, SSH private keys, VLESS, WiFi
+  - path_regex: secrets/workstation\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *rhea
+  # One host only: secrets/hosts/<name>.yaml, with a rule like
+  #   - path_regex: secrets/hosts/rhea\.yaml$
+  #     key_groups: [{ age: [*admin, *rhea] }]

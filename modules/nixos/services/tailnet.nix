@@ -9,11 +9,11 @@
 # each other. The firewall trusts the tailscale0 interface: the policy is the
 # gate.
 #
-# Joining: a single-use pre-auth key in secrets/hosts/<host>.yaml
-# (tailscale-auth-key), used once when the machine isn't logged in yet (first
-# boot, or after a reinstall). Made by ./hetzner/anthea.sh key <host>, which
-# also removes the old registration of a reinstalled machine. After that Tailscale
-# keeps its login in /var/lib/tailscale; the used key in sops is harmless.
+# Joining: a reusable pre-auth key (valid 50 years) in
+# secrets/hosts/<host>.yaml (tailscale-auth-key), used whenever the machine
+# isn't logged in: first boot, and again by itself after a reinstall. Made by
+# ./hetzner/anthea.sh key <host>. Before reinstalling a machine,
+# ./hetzner/anthea.sh remove <host>, so it gets its name back.
 #
 # On the machine: tailscale status / ping <host> / netcheck
 { config, lib, ... }:

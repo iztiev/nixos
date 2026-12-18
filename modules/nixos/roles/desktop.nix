@@ -42,6 +42,27 @@ with lib;
       pulse.enable = true;
     };
 
+    # ── Fonts ──
+    # What "sans-serif", "serif" and "monospace" mean system-wide (web pages,
+    # apps that don't pick a font). Without this everything falls back to DejaVu.
+    # Inter and Source Serif 4 cover Latin and Cyrillic (incl. Kazakh); Noto
+    # fills in the rest (CJK, Arabic, ...) and emoji. Izosevka comes from its
+    # own flake input.
+    fonts.packages = with pkgs; [
+      inter
+      source-serif
+      noto-fonts
+      noto-fonts-cjk-sans
+      noto-fonts-cjk-serif
+      noto-fonts-color-emoji
+    ];
+    fonts.fontconfig.defaultFonts = {
+      sansSerif = [ "Inter" "Noto Sans" "Noto Sans CJK SC" ];
+      serif = [ "Source Serif 4" "Noto Serif" "Noto Serif CJK SC" ];
+      monospace = [ "Izosevka" "Noto Sans Mono" ];
+      emoji = [ "Noto Color Emoji" ];
+    };
+
     # ── Electron/Chromium Wayland support ──
     environment.sessionVariables.NIXOS_OZONE_WL = "1";
 

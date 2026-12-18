@@ -2,12 +2,12 @@
 # Manage the clients of the xray VLESS/REALITY server on xraya
 # (modules/nixos/services/xray-server.nix), from this repo on a workstation.
 #
-#   ./xray-client.sh list                 client names
-#   ./xray-client.sh add <name>           new UUID + shortId, prints the share link
-#   ./xray-client.sh remove <name>        revoke a client
-#   ./xray-client.sh link <name> [--qr]   share link (vless://...), or a QR code
-#   ./xray-client.sh deploy               rebuild xraya to apply the changes
-#   ./xray-client.sh deploy --dirty       the same with uncommitted changes (emergencies)
+#   ./xraya.sh list                   client names
+#   ./xraya.sh add <name>             new UUID + shortId, prints the share link
+#   ./xraya.sh remove <name>          revoke a client
+#   ./xraya.sh link <name> [--qr]     share link (vless://...), or a QR code
+#   ./xraya.sh deploy                 rebuild xraya to apply the changes
+#   ./xraya.sh deploy --dirty         the same with uncommitted changes (emergencies)
 #
 # A client's name is lowercase letters, digits and '-' (e.g. pixel, mom-phone).
 # Its UUID and shortId go into secrets/hosts/xraya.yaml (sops, admin key),

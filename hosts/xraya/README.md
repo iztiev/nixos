@@ -49,10 +49,10 @@ hosts/xraya/
   default.nix                 # host: boot, network, which services
   disko.nix                   # disk layout (/dev/sda: BIOS boot + ESP + ext4)
   hardware-configuration.nix  # generated at install
-  xray-clients.nix            # client names (managed by xray-client.sh)
+  xray-clients.nix            # client names (managed by xraya.sh)
 secrets/hosts/xraya.yaml      # sops: admin key + xraya's host key
-xray-client.sh                # clients and deploys
-deploy-new.sh                 # (re)install from scratch
+xraya.sh                # clients and deploys
+deploy-hetzner.sh             # (re)install from scratch
 ```
 
 Secrets in `secrets/hosts/xraya.yaml`:
@@ -73,11 +73,11 @@ in `~/.config/sops/age/keys.txt`).
 ## Clients
 
 ```bash
-./xray-client.sh list                # names
-./xray-client.sh add mom-phone       # new UUID + shortId, prints the vless:// link
-./xray-client.sh link mom-phone      # print the link again
-./xray-client.sh link mom-phone --qr # as a QR code for phone apps
-./xray-client.sh remove pixel        # revoke (asks first)
+./xraya.sh list                # names
+./xraya.sh add mom-phone       # new UUID + shortId, prints the vless:// link
+./xraya.sh link mom-phone      # print the link again
+./xraya.sh link mom-phone --qr # as a QR code for phone apps
+./xraya.sh remove pixel        # revoke (asks first)
 ```
 
 `add` and `remove` only change `hosts/xraya/xray-clients.nix` and the sops
@@ -85,7 +85,7 @@ file. Apply them:
 
 ```bash
 git add -A && git commit -m "xray: add mom-phone"
-./xray-client.sh deploy
+./xraya.sh deploy
 git push
 ```
 
@@ -104,7 +104,7 @@ Any change to xraya (its host files, the modules above, flake inputs):
 
 ```bash
 git commit ...                 # deploy refuses uncommitted changes
-./xray-client.sh deploy        # asks for iztiev's sudo password on xraya
+./xraya.sh deploy        # asks for iztiev's sudo password on xraya
 git push
 ```
 
@@ -179,18 +179,20 @@ sudo systemctl restart podman-seafile
 NixOS xraya allows no root login, and Hetzner's `id_hetzner` key works only on
 Hetzner's own systems. So:
 
-1. Hetzner Console: **Rescue** (with your SSH key) and **Reboot**, or
-   **Rebuild** with Ubuntu.
-2. Forget the old host key: `ssh-keygen -R 5.222.78.97; ssh-keygen -R xraya`
-3. Install, by IP (the `xraya` alias would check the rescue system's host key
-   against xraya's and refuse):
+1. Hetzner Console: **Rescue** (with your `id_hetzner` key) and **Reboot**,
+   or **Rebuild** with Ubuntu (same key).
+2. Install:
    ```bash
-   ./deploy-new.sh xraya root@5.222.78.97 -i ~/.ssh/id_hetzner
+   ./deploy-hetzner.sh xraya
    ```
-   It asks for `id_hetzner`'s passphrase once, then `WIPE`. It makes a new
-   host key, adds it to `.sops.yaml` and re-encrypts the secrets. The system
-   is built on the server, in the installer.
-4. Commit and push what it changed (`.sops.yaml`, `keys/hosts/xraya.pub`,
+   It takes the IP from the SSH config (`Host xraya`), logs in as root with
+   `~/.ssh/id_hetzner` (passphrase asked once), asks for `WIPE`, removes the
+   old host keys of `xraya` and its IP from `~/.ssh/known_hosts`, makes a
+   new host key, adds it to `.sops.yaml` and re-encrypts the secrets. The
+   system is built on the server, in the installer.
+   `./deploy-hetzner.sh --kexec-only xraya` only boots the installer and
+   shows the disks, without writing anything.
+3. Commit and push what it changed (`.sops.yaml`, `keys/hosts/xraya.pub`,
    `secrets/`, `hardware-configuration.nix`), then `rebuild` rhea and thea so
    they trust the new host key.
 

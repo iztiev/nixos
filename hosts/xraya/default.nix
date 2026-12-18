@@ -2,11 +2,11 @@
 # VLESS/REALITY proxy on 443, with Seafile (behind Caddy) as its cover site.
 # Headless and minimal (roles.minimal): no roles.desktop.
 #
-# Install (wipes the disk; from a workstation, xraya booted into any Linux
-# reachable as root, e.g. Hetzner's rescue system):
-#   ./deploy-new.sh xraya root@<ip>
+# Install (wipes the disk; from a workstation, xraya booted into Hetzner's
+# Rescue or Ubuntu with the id_hetzner key; see README.md):
+#   ./deploy-hetzner.sh xraya
 # Afterwards, rebuild from a workstation:
-#   ./xray-client.sh deploy
+#   ./xraya.sh deploy
 { ... }:
 {
   imports = [

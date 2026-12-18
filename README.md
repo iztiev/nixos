@@ -46,8 +46,8 @@ home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
 secrets/                        # sops files: common, workstation, hosts/<name> (see Secrets)
 .sops.yaml                      # Who can decrypt what: admin key + each host's key
-xray-client.sh                  # xraya's proxy clients and deploys (hosts/xraya/README.md)
-deploy-new.sh                   # Install a server over SSH with nixos-anywhere
+xraya.sh                        # xraya's proxy clients and deploys (hosts/xraya/README.md)
+deploy-hetzner.sh               # (Re)install a Hetzner server from scratch with nixos-anywhere
 overlays/default.nix            # Custom nixpkgs overlays (empty stub)
 pkgs/default.nix                # Custom derivations (empty stub)
 ```

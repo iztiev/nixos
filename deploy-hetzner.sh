@@ -1,37 +1,50 @@
 #!/usr/bin/env bash
-# Install one of this flake's machines (hosts/<name>) on a remote computer over
-# SSH, from this repo on a workstation: servers (gaia, Hetzner) that already run
-# some Linux reachable as root. nixos-anywhere kexecs the target into a NixOS
-# installer in RAM, partitions it with hosts/<name>/disko.nix, and builds the
-# system there, on the target (so this works the same from any workstation,
-# x86 or ARM, and packages download from cache.nixos.org at the target's speed). For a machine you sit at, install.sh does the same
-# from a live USB.
+# Install one of this flake's Hetzner servers (hosts/<name>) from scratch, from
+# this repo on any workstation (x86 or ARM: the same everywhere).
 #
-#   ./deploy-new.sh <host> root@<address> [extra nixos-anywhere options]
-#   ./deploy-new.sh --kexec-only <host> root@<address>
+#   ./deploy-hetzner.sh <host> [extra nixos-anywhere options]
+#   ./deploy-hetzner.sh --kexec-only <host>
 #
-# --kexec-only: only boot the target into the NixOS installer and check what
+# The server must first run a Hetzner system that lets root in with
+# ~/.ssh/id_hetzner: Rescue, or a Rebuild with Ubuntu, in the Hetzner Console
+# with that key selected. (Installed NixOS allows no root login.)
+#
+# Its address is the HostName of `Host <host>` in the SSH config
+# (modules/home-manager/ssh/files/config). The script connects to
+# root@<that IP>, not root@<host>: the Host block pins the NixOS host key
+# (HostKeyAlias) and the login keys (IdentitiesOnly), which don't fit the
+# rescue system. Old host keys of <host> and its IP are removed from
+# ~/.ssh/known_hosts. id_hetzner's passphrase is asked once (an ssh-agent of
+# this run's own, stopped on exit).
+#
+# nixos-anywhere kexecs the server into a NixOS installer in RAM, partitions
+# it with hosts/<host>/disko.nix and builds the system there, on the server
+# (packages download from cache.nixos.org at the datacenter's speed).
+#
+# --kexec-only: only boot the server into the NixOS installer and show what
 # it sees (disks, network), then stop. Nothing is written to its disk, and no
 # keys or secrets here change; a reboot returns it to its old system.
 #
-# Otherwise, in order (the target's disk is wiped only in step 3):
+# Otherwise, in order (the disk is wiped only in step 3):
 #   1. creates the SSH host key the new system decrypts its secrets with, puts
 #      it in .sops.yaml (and keys/hosts/<host>.pub) and re-encrypts the secrets
 #      with the admin key (~/.config/sops/age/keys.txt)
-#   2. generates hosts/<host>/hardware-configuration.nix on the target if it
+#   2. generates hosts/<host>/hardware-configuration.nix on the server if it
 #      is still a placeholder
 #   3. nixos-anywhere: kexec, disko (WIPES the disk in disko.nix), install,
 #      with the host key copied in, then reboot
-# Commit and push what it changed afterwards (it prints the list).
+# Afterwards: commit and push what it changed (it prints the list), and
+# rebuild the workstations so they trust the new host key.
 #
-# The host's own extra binary caches (e.g. gaia's t2linux kernel cache) are
-# passed to the build here. Nix only accepts them from a trusted user
-# (roles/common.nix makes wheel trusted); otherwise it builds those parts.
+# The host's own extra binary caches are passed to the build. Nix only accepts
+# them from a trusted user (root, in the installer); otherwise it builds those
+# parts.
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
 NIX=(nix --extra-experimental-features "nix-command flakes")
 ANYWHERE=("${NIX[@]}" run github:nix-community/nixos-anywhere --)
+KEY=$HOME/.ssh/id_hetzner
 
 red()   { printf '\e[1;31m%s\e[0m\n' "$*"; }
 green() { printf '\e[1;32m%s\e[0m\n' "$*"; }
@@ -40,58 +53,58 @@ die()   { red "ERROR: $*"; exit 1; }
 
 KEXEC_ONLY=0
 if [ "${1:-}" = --kexec-only ]; then KEXEC_ONLY=1; shift; fi
-[ $# -ge 2 ] || die "usage: $0 [--kexec-only] <host> root@<address> [nixos-anywhere options]"
-HOST=$1 TARGET=$2
-shift 2
+[ $# -ge 1 ] || die "usage: $0 [--kexec-only] <host> [nixos-anywhere options]"
+HOST=$1
+shift
 
 [ -f "hosts/$HOST/default.nix" ] || die "no hosts/$HOST"
 [ -f "hosts/$HOST/disko.nix" ] || die "hosts/$HOST has no disko.nix"
-[[ "$TARGET" == root@* ]] || die "the target must be root@<address> (nixos-anywhere needs root)"
+[ -f "$KEY" ] || die "no $KEY"
+
+# The server's address, from the SSH config
+ADDR=$(ssh -G "$HOST" 2>/dev/null | awk '$1 == "hostname" { print $2 }')
+[ -n "$ADDR" ] && [ "$ADDR" != "$HOST" ] \
+  || die "no 'HostName' for Host $HOST in the SSH config (modules/home-manager/ssh/files/config); rebuild after adding it"
+TARGET=root@$ADDR
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# An SSH key given to nixos-anywhere (-i <key>) is used for our own checks too
-SSH_ID=()
-args=("$@")
-for i in "${!args[@]}"; do
-  [ "${args[$i]}" = -i ] && SSH_ID=(-i "${args[$((i + 1))]}")
-done
-
-# If that key has a passphrase, unlock it once in an ssh-agent of this run's
-# own (stopped on exit), and don't hand it to nixos-anywhere: with -i it runs
-# ssh-keygen on its copy of the key, which asks for the passphrase and can't
-# use an agent. Without -i it makes a temporary key of its own (no passphrase)
-# and puts it on the target with ssh-copy-id, which logs in through the agent.
-# Our own ssh calls below find the unlocked key in the agent too.
-ANYWHERE_ARGS=("$@")
-if [ ${#SSH_ID[@]} -gt 0 ] && ! ssh-keygen -y -P "" -f "${SSH_ID[1]}" >/dev/null 2>&1; then
+# id_hetzner with a passphrase: unlock it once in this run's own ssh-agent,
+# and don't hand it to nixos-anywhere: with -i it runs ssh-keygen on its copy
+# of the key, which asks for the passphrase and can't use an agent. Without
+# -i it makes a temporary key of its own (no passphrase) and puts it on the
+# server with ssh-copy-id, which logs in through the agent.
+SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes)
+ANYWHERE_KEY=(-i "$KEY")
+if ! ssh-keygen -y -P "" -f "$KEY" >/dev/null 2>&1; then
   eval "$(ssh-agent -s)" >/dev/null
   trap 'rm -rf "$TMP"; ssh-agent -k >/dev/null 2>&1' EXIT
-  ssh-add "${SSH_ID[1]}" || die "could not unlock ${SSH_ID[1]}"
-  ANYWHERE_ARGS=()
-  skip=0
-  for a in "$@"; do
-    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
-    if [ "$a" = -i ]; then skip=1; continue; fi
-    ANYWHERE_ARGS+=("$a")
-  done
+  ssh-add "$KEY" || die "could not unlock $KEY"
+  ANYWHERE_KEY=()
 fi
+
+# Whatever the server runs now (rescue, Ubuntu, the installer) has a host key
+# that changes with every reinstall: don't check or record it
+NO_HOSTKEY=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+
+step "Checking root@$ADDR ($HOST) with $KEY"
+ssh "${SSH_OPTS[@]}" "${NO_HOSTKEY[@]}" -o ConnectTimeout=15 "$TARGET" true \
+  || die "can't log in as root@$ADDR with $KEY: is it in Rescue (or a fresh Ubuntu) with that key?"
 
 # ── Kexec test ───────────────────────────────────────────────────────────────
 if [ "$KEXEC_ONLY" -eq 1 ]; then
-  step "Booting $TARGET into the NixOS installer (kexec only, disk untouched)"
+  step "Booting $HOST ($ADDR) into the NixOS installer (kexec only, disk untouched)"
   # --flake is required, but nothing is built in the kexec phase
-  "${ANYWHERE[@]}" --phases kexec --flake ".#$HOST" --target-host "$TARGET" "${ANYWHERE_ARGS[@]}"
+  "${ANYWHERE[@]}" --phases kexec --flake ".#$HOST" --target-host "$TARGET" "${ANYWHERE_KEY[@]}" "$@"
   step "What the installer sees"
-  # The installer has a new host key of its own: don't record it
-  ssh "${SSH_ID[@]}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$TARGET" '
+  ssh "${SSH_OPTS[@]}" "${NO_HOSTKEY[@]}" "$TARGET" '
     uname -r
     lsblk -o NAME,SIZE,MODEL,FSTYPE,PARTLABEL
     ip -br addr
     ip route
     free -h | head -2'
-  green "The installer runs in RAM. 'ssh $TARGET reboot' returns to the old system."
+  green "The installer runs in RAM. 'ssh ${SSH_OPTS[*]} root@$ADDR reboot' returns to the old system."
   exit 0
 fi
 
@@ -102,9 +115,13 @@ ADMIN_KEY=${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
 grep -q "^  - &$HOST age1" .sops.yaml || die "no '&$HOST' key line in .sops.yaml"
 
 DISK=$(sed -n 's|.*device = "\([^"]*\)".*|\1|p' "hosts/$HOST/disko.nix" | head -1)
-red "This WIPES $DISK on $TARGET and installs $HOST."
+red "This WIPES $DISK on $HOST ($ADDR) and installs NixOS."
 read -rp "Type WIPE to continue: " answer
 [ "$answer" = WIPE ] || die "aborted"
+
+# The old host keys are gone with the old system
+ssh-keygen -R "$HOST" >/dev/null 2>&1 || true
+ssh-keygen -R "$ADDR" >/dev/null 2>&1 || true
 
 mkdir -p "$TMP/extra/etc/ssh"
 ssh-keygen -q -t ed25519 -N "" -C "root@$HOST" -f "$TMP/extra/etc/ssh/ssh_host_ed25519_key"
@@ -132,25 +149,27 @@ git add -N "keys/hosts/$HOST.pub"
 green "Host key OK: $RECIPIENT (decrypts ${CHECK_FILES[*]})"
 
 # ── 2.-3. Install ────────────────────────────────────────────────────────────
-# --build-on remote: evaluated here, built on the target (see the top)
+# --build-on remote: evaluated here, built on the server (see the top)
 ARGS=(--flake ".#$HOST" --target-host "$TARGET" --extra-files "$TMP/extra" --build-on remote)
 HW="hosts/$HOST/hardware-configuration.nix"
 if grep -q PLACEHOLDER "$HW"; then
-  # Generated on the target in the installer, filesystems left out (disko)
+  # Generated on the server in the installer, filesystems left out (disko)
   ARGS+=(--generate-hardware-config nixos-generate-config "$HW")
 fi
 
-# The host's extra binary caches, for the build on the target
+# The host's extra binary caches, for the build on the server
 SUBST=$("${NIX[@]}" eval --raw ".#nixosConfigurations.$HOST.config.nix.settings" \
   --apply 's: builtins.concatStringsSep " " (s.extra-substituters or [ ])')
 KEYS=$("${NIX[@]}" eval --raw ".#nixosConfigurations.$HOST.config.nix.settings" \
   --apply 's: builtins.concatStringsSep " " (s.extra-trusted-public-keys or [ ])')
 ARGS+=(--option extra-substituters "$SUBST" --option extra-trusted-public-keys "$KEYS")
 
-step "nixos-anywhere: $HOST on $TARGET"
-"${ANYWHERE[@]}" "${ARGS[@]}" "${ANYWHERE_ARGS[@]}"
+step "nixos-anywhere: $HOST on $ADDR"
+"${ANYWHERE[@]}" "${ARGS[@]}" "${ANYWHERE_KEY[@]}" "$@"
 
 step "Done"
-echo "Installed $HOST. It reboots into NixOS; log in with: ssh $HOST"
-echo "Commit and push what the install changed:"
-git status --short | sed 's/^/  /'
+echo "Installed $HOST. It reboots into NixOS."
+echo "1. Commit and push what the install changed:"
+git status --short | sed 's/^/     /'
+echo "2. Rebuild this workstation (and the others), so they trust the new host key."
+echo "3. Then: ssh $HOST"

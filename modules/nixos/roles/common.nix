@@ -6,7 +6,7 @@
   nixpkgs.config.allowUnfree = true;
   nixpkgs.overlays = [ (import ../../../overlays/default.nix { inherit inputs; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  # wheel (iztiev) may pass extra binary caches to builds, e.g. deploy-new.sh
+  # wheel (iztiev) may pass extra binary caches to builds, e.g. deploy-hetzner.sh
   # with a host's own caches. No new power: wheel can sudo anyway.
   nix.settings.trusted-users = [ "root" "@wheel" ];
 

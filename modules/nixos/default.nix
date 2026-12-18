@@ -11,5 +11,7 @@
     ./woeusb.nix
     ./xray.nix
     ./never-sleep.nix
+    ./roles/common.nix
+    ./roles/desktop.nix
   ];
 }

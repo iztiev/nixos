@@ -1,4 +1,4 @@
-{ config, pkgs, inputs, osConfig, ... }:
+{ config, pkgs, lib, inputs, osConfig, ... }:
 {
   imports = [
     ../modules/home-manager
@@ -27,7 +27,9 @@
   # They are created via activation scripts below
 
   # ── User Packages ──
-  home.packages = with pkgs; [
+  # Filtered by platform: x86-only apps (Slack, Discord, ...) are skipped on
+  # ARM machines instead of failing the whole build.
+  home.packages = lib.filter (lib.meta.availableOn pkgs.stdenv.hostPlatform) (with pkgs; [
     # Utilities
     htop
     ripgrep
@@ -59,15 +61,16 @@
 
     # Media
     yt-dlp
-  ];
+  ]);
 
   # ── Shell ──
   programs.bash = {
     enable = true;
     enableCompletion = true;
     shellAliases = {
-      rebuild = "sudo nixos-rebuild switch --flake ~/nixos#rhea";
-      rebuild-home = "sudo nixos-rebuild switch --flake ~/nixos#rhea";
+      # No #name: nixos-rebuild picks the config named after this machine's hostname
+      rebuild = "sudo nixos-rebuild switch --flake ~/nixos";
+      rebuild-home = "sudo nixos-rebuild switch --flake ~/nixos";
       update = "nix flake update --flake ~/nixos";
       cleanup = "sudo nix-env --delete-generations +2 --profile /nix/var/nix/profiles/system && nix-env --delete-generations +2 && sudo nix-collect-garbage -d && before=$(du -sb /nix/store | cut -f1) && sudo nix store optimise && after=$(du -sb /nix/store | cut -f1) && saved=$((before-after)) && echo Optimise freed: $(numfmt --to=iec-i --suffix=B $saved)";
       ytd = "yt-dlp --cookies-from-browser firefox -f 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio' --merge-output-format mp4";

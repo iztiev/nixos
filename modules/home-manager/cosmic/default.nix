@@ -1,6 +1,5 @@
 { osConfig, ... }: {
   imports = [
-    ./displays.nix
     ./idle.nix
     ./input.nix
     ./tray.nix

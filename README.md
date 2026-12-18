@@ -121,13 +121,11 @@ alone decrypts them, then runs `nixos-install`. The admin key is not copied to t
 Continue with step 6 after rebooting.
 
 **thea (from the Omarchy live session):** the NixOS ISO can't boot thea, so install from Omarchy. It has no
-Nix, so install that first, then run the script from a new root shell; `nixos-install` and
+Nix; the script offers to install it (official installer) and continues in the same shell. `nixos-install` and
 `nixos-generate-config` are fetched from nixpkgs automatically.
 
 ```bash
 sudo -i
-sh <(curl -L https://nixos.org/nix/install) --daemon
-exit; sudo -i                          # new root shell, with nix on PATH
 bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)    # answer: thea
 ```
 

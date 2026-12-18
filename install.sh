@@ -4,10 +4,8 @@
 # system (e.g. Omarchy on thea) once Nix is installed there.
 #
 # Prerequisites: booted in UEFI mode (rhea: Secure Boot in Setup Mode) and
-# connected to the network. Not on the NixOS ISO: install Nix first, then open
-# a new root shell:
-#   sh <(curl -L https://nixos.org/nix/install) --daemon
-# Then, as root:
+# connected to the network. On a live system without Nix the script offers to
+# install it (official multi-user installer). Then, as root:
 #
 #   bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
 #
@@ -65,8 +63,26 @@ nixos_tool() {
 # ── 0. Sanity ────────────────────────────────────────────────────────────────
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo -i first)"
 [ -d /sys/firmware/efi ] || die "not booted in UEFI mode"
-command -v nix >/dev/null || die "Nix is not installed. Install it (see the top of this script), then open a new root shell"
 curl -sfI https://cache.nixos.org >/dev/null || die "no network: connect first (e.g. 'nmtui')"
+
+# Another live system (e.g. Omarchy on thea) has no Nix: install it with the
+# official multi-user installer (runs as root, --yes: no questions), then load
+# it into this shell instead of opening a new one
+NIX_PROFILE_SCRIPT=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+if ! command -v nix >/dev/null; then
+  if [ ! -e "$NIX_PROFILE_SCRIPT" ]; then
+    step "Installing Nix (this live system has none)"
+    read -rp "Install Nix with the official installer (nixos.org)? [Y/n] " ok
+    ok="${ok//[[:space:]]/}"
+    case "${ok,,}" in ""|y|yes) ;; *) die "Nix is needed; aborted" ;; esac
+    sh <(curl -fsSL https://nixos.org/nix/install) --daemon --yes \
+      || die "the Nix installer failed"
+  fi
+  # shellcheck source=/dev/null
+  . "$NIX_PROFILE_SCRIPT"
+  command -v nix >/dev/null || die "Nix is installed but not on PATH; open a new root shell and rerun"
+  green "Nix ready: $(nix --version)"
+fi
 
 # ── 1. Repo, machine ─────────────────────────────────────────────────────────
 step "Cloning $REPO_URL to $SRC"
@@ -120,20 +136,46 @@ NIXOS_DISK=$(sed -n 's|.*device = "\(/dev/disk/by-id/[^"]*\)".*|\1|p' "$HOST_DIR
 if [[ "$NIXOS_DISK" == *PLACEHOLDER* ]]; then
   # Not filled in yet: pick it here and write it into disko.nix (commit it
   # after the first boot; the installed repo copy gets this change)
-  echo "hosts/$HOST/disko.nix has no disk yet. Disks on this machine:"
+  KEEP_DEV_EARLY=""
+  [ -z "$KEEP_DISK" ] || KEEP_DEV_EARLY=$(readlink -f "$KEEP_DISK" 2>/dev/null || true)
+  CAND_DEV=() CAND_ID=()
+  while read -r name; do
+    dev="/dev/$name"
+    # Skip USB disks (live and data sticks), disks in use, the disk to keep
+    [ "$(lsblk -dno TRAN "$dev" | xargs)" != "usb" ] || continue
+    if lsblk -nro MOUNTPOINT "$dev" | grep -q .; then continue; fi
+    [ "$dev" != "$KEEP_DEV_EARLY" ] || continue
+    # Its stable name: prefer model_serial names over eui-/wwn- ones
+    best="" fallback=""
+    for link in /dev/disk/by-id/*; do
+      [[ "$link" == *-part[0-9]* ]] && continue
+      [ "$(readlink -f "$link")" = "$dev" ] || continue
+      case "${link##*/}" in
+        nvme-eui.*|nvme-nvme.*|wwn-*|nvme-uuid.*) fallback="${fallback:-$link}" ;;
+        *) best="${best:-$link}" ;;
+      esac
+    done
+    id="${best:-$fallback}"
+    [ -n "$id" ] || continue
+    CAND_DEV+=("$dev") CAND_ID+=("$id")
+  done < <(lsblk -dnro NAME,TYPE | awk '$2 == "disk" && $1 !~ /^(loop|zram|sr|ram)/ {print $1}')
+  [ "${#CAND_DEV[@]}" -gt 0 ] || die "no disk to install to (USB disks, disks in use and the disk to keep are not offered)"
+
+  echo "hosts/$HOST/disko.nix has no disk yet. Internal disks on this machine (USB sticks and disks in use are not listed):"
   echo
-  lsblk -dno NAME,SIZE,MODEL,TRAN | grep -v -E '^(loop|zram|sr)' || true
-  echo
-  ls -l /dev/disk/by-id/ | grep -v -E -- '-part[0-9]+ ' | grep -E 'nvme|ata|scsi|usb' || true
+  for n in "${!CAND_DEV[@]}"; do
+    printf '  %d) %-14s %8s  %s\n' "$((n + 1))" "${CAND_DEV[$n]}" \
+      "$(lsblk -dno SIZE "${CAND_DEV[$n]}" | xargs)" "$(lsblk -dno MODEL "${CAND_DEV[$n]}" | xargs)"
+    printf '     %s\n' "${CAND_ID[$n]}"
+  done
   echo
   while :; do
-    read -rp "NixOS disk, as /dev/disk/by-id/<name> (whole disk, not a -partN): " d
-    d="${d//[[:space:]]/}"
-    [[ "$d" == /dev/disk/by-id/* ]] || d="/dev/disk/by-id/$d"
-    if [[ "$d" == *-part[0-9]* ]]; then red "That is a partition; give the whole disk."; continue; fi
-    if [ -e "$d" ]; then break; fi
-    red "$d does not exist."
+    read -rp "Number of the disk to install NixOS on (it will be wiped): " n
+    n="${n//[[:space:]]/}"
+    if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "${#CAND_DEV[@]}" ]; then break; fi
+    red "Type a number from 1 to ${#CAND_DEV[@]}."
   done
+  d="${CAND_ID[$((n - 1))]}"
   sed -i "s|$NIXOS_DISK|$d|" "$HOST_DIR/disko.nix"
   NIXOS_DISK="$d"
   green "hosts/$HOST/disko.nix now uses $NIXOS_DISK"

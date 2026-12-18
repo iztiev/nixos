@@ -23,8 +23,11 @@ let
   sshCommand = "ssh ${cfg.user}@${cfg.host} -p 23 -i ${sshKey} -o IdentitiesOnly=yes -s sftp";
   repository = "sftp:${cfg.user}@${cfg.host}:restic";
 
-  # restic with this host's repository, for other services (restores)
+  # restic with this host's repository, for other services (restores). Its
+  # own cache directory: systemd services have no $HOME, where restic would
+  # put it by default.
   restic = pkgs.writeShellScriptBin "restic-backup" ''
+    export RESTIC_CACHE_DIR="''${RESTIC_CACHE_DIR:-/var/cache/restic-backup}"
     export RESTIC_REPOSITORY=${lib.escapeShellArg repository}
     export RESTIC_PASSWORD_FILE=${config.sops.secrets.restic-password.path}
     exec ${lib.getExe pkgs.restic} -o sftp.command=${lib.escapeShellArg sshCommand} "$@"

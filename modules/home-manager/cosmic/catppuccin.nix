@@ -1,4 +1,4 @@
-{ lib, osConfig, ... }:
+{ lib, pkgs, osConfig, ... }:
 
 # Catppuccin Macchiato, Mauve accent (github.com/catppuccin/cosmic-desktop),
 # for the dark theme and COSMIC Terminal.
@@ -479,12 +479,49 @@ let
         Some("#C6A0F6FF")
       '';
   };
+
+  # Icon theme. Since COSMIC 1.12 it is part of the theme (and its Builder),
+  # not com.system76.CosmicTk.
+  icons.icon_theme = iconThemeName;
+
+  # Papirus-Dark (light icons for the dark theme) with Catppuccin folders,
+  # except the title-bar buttons: Papirus draws those small, so this theme
+  # holds COSMIC's own and takes everything else from Papirus-Dark.
+  iconThemeName = "Papirus-Dark-Cosmic-Buttons";
+  iconTheme = pkgs.runCommand iconThemeName { } ''
+    dir=$out/share/icons/${iconThemeName}
+    mkdir -p $dir/scalable/actions
+    for i in close maximize minimize restore; do
+      ln -s ${pkgs.cosmic-icons}/share/icons/Cosmic/scalable/actions/window-$i-symbolic.svg $dir/scalable/actions/
+    done
+    cat > $dir/index.theme <<EOF
+    [Icon Theme]
+    Name=${iconThemeName}
+    Comment=Papirus-Dark with COSMIC window buttons
+    Inherits=Papirus-Dark,hicolor
+    Directories=scalable/actions
+
+    [scalable/actions]
+    Context=Actions
+    Size=16
+    MinSize=8
+    MaxSize=512
+    Type=Scalable
+    EOF
+  '';
 in
 
 lib.mkIf osConfig.services.cosmic.enable {
+  # Icons: Papirus with Catppuccin-colored folders (catppuccin/papirus-folders).
+  home.packages = [
+    (pkgs.catppuccin-papirus-folders.override { flavor = "macchiato"; accent = "mauve"; })
+    iconTheme
+  ];
+
   wayland.desktopManager.cosmic.configFile = {
-    "com.system76.CosmicTheme.Dark" = { version = 2; entries = theme; };
-    "com.system76.CosmicTheme.Dark.Builder" = { version = 2; entries = builder; };
+
+    "com.system76.CosmicTheme.Dark" = { version = 2; entries = theme // icons; };
+    "com.system76.CosmicTheme.Dark.Builder" = { version = 2; entries = builder // icons; };
 
     # The terminal picks its scheme by name; only this scheme is kept, so the
     # earlier imported ones disappear from its list.

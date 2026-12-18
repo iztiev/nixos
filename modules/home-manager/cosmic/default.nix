@@ -6,6 +6,7 @@
     ./panels.nix
     ./style.nix
     ./catppuccin.nix
+    ./files.nix
     ./terminal.nix
   ];
 

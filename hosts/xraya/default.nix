@@ -29,15 +29,26 @@
   };
 
   # ── Network ──
-  # IPv4 by DHCP. Hetzner gives IPv6 as a /64 that must be set statically;
-  # add it when needed (address from the Cloud Console):
-  #   address = [ "2a01:4f9:xxxx:xxxx::1/64" ]; gateway = [ "fe80::1" ];
+  # Values from the Cloud Console, or on the server from Hetzner's metadata:
+  #   curl -s http://169.254.169.254/hetzner/v1/metadata/network-config
   networking.useDHCP = false;
   networking.useNetworkd = true;
+  # Public: IPv4 by DHCP (5.222.78.97); IPv6 isn't offered by DHCP or router
+  # advertisements, Hetzner assigns a /64 that is set statically. DNS has
+  # AAAA records for this address, so it must be here.
   systemd.network.networks."10-wan" = {
-    matchConfig.Name = "en*";
+    matchConfig.Name = "enp1s0";
     networkConfig.DHCP = "ipv4";
+    address = [ "2a01:4f9:c018:c5ed::1/64" ];
+    gateway = [ "fe80::1" ];
     linkConfig.RequiredForOnline = "routable";
+  };
+  # Hetzner private network 10.0.0.0/16 (xraya: 10.0.0.4), by DHCP, with the
+  # route to the rest of the network. Not needed to be online.
+  systemd.network.networks."20-private" = {
+    matchConfig.Name = "enp7s0";
+    networkConfig.DHCP = "ipv4";
+    linkConfig.RequiredForOnline = "no";
   };
 
   # Only what the services need: no Home Manager, dev tools, docs, fonts

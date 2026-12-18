@@ -36,7 +36,8 @@ looks like an ordinary website.
 | Caddy | NixOS service `caddy`, user `caddy` | `modules/nixos/services/seafile-server.nix` |
 | Seafile, MariaDB, Redis | Podman containers (root), services `podman-seafile*` | `modules/nixos/services/seafile-server.nix` |
 
-Open ports: 22 (SSH), 80, 443. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
+Addresses: 5.222.78.97, 2a01:4f9:c018:c5ed::1 (Helsinki, hel1), private
+10.0.0.4. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
 certificates in `/var/lib/caddy`.
 
 The system is minimal (`roles.minimal`): no Home Manager, development tools,
@@ -220,5 +221,8 @@ and back afterwards (with containers stopped, `rsync -a --numeric-ids`).
 ## Moving to another IP
 
 1. `HostName` in `modules/home-manager/ssh/files/config`, rebuild workstations.
-2. Point the domain's DNS A record at the new IP. Clients use the domain, so
-   nothing else changes.
+2. The IPv6 address in `hosts/xraya/default.nix` (`10-wan`): Hetzner assigns
+   it per server, it isn't picked up automatically. Deploy.
+3. Point the domains' DNS records at the new addresses: A (IPv4) and AAAA
+   (IPv6), for every site in [Web front](#web-front). Clients use the domain,
+   so nothing else changes.

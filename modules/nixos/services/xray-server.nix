@@ -25,7 +25,8 @@ let
   settings = {
     log.loglevel = "warning";
     inbounds = [{
-      listen = "0.0.0.0";
+      # IPv4 and IPv6 (dual-stack socket)
+      listen = "::";
       port = 443;
       protocol = "vless";
       settings = {

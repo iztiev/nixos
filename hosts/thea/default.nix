@@ -16,9 +16,11 @@
   roles.desktop.enable = true;
   roles.laptop.enable = true;    # battery applet in the panel
 
-  # Home Manager parts that only fit thea: its screen at 125%, 60 Hz.
+  # Home Manager parts that only fit thea: its screen at 125%, 60 Hz; no idle
+  # sleep, screen-off or lock while on the charger.
   home-manager.users.iztiev.imports = [
     ./home/cosmic-displays.nix
+    ./home/cosmic-awake-on-ac.nix
   ];
 
   # ── Desktop Environment ──

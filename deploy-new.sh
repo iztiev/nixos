@@ -58,20 +58,30 @@ for i in "${!args[@]}"; do
 done
 
 # If that key has a passphrase, unlock it once in an ssh-agent of this run's
-# own: nixos-anywhere opens many SSH connections (it copies the key, so an
-# agent outside doesn't help unless it already holds it), and each would ask.
-# The agent is stopped on exit.
+# own (stopped on exit), and don't hand it to nixos-anywhere: with -i it runs
+# ssh-keygen on its copy of the key, which asks for the passphrase and can't
+# use an agent. Without -i it makes a temporary key of its own (no passphrase)
+# and puts it on the target with ssh-copy-id, which logs in through the agent.
+# Our own ssh calls below find the unlocked key in the agent too.
+ANYWHERE_ARGS=("$@")
 if [ ${#SSH_ID[@]} -gt 0 ] && ! ssh-keygen -y -P "" -f "${SSH_ID[1]}" >/dev/null 2>&1; then
   eval "$(ssh-agent -s)" >/dev/null
   trap 'rm -rf "$TMP"; ssh-agent -k >/dev/null 2>&1' EXIT
   ssh-add "${SSH_ID[1]}" || die "could not unlock ${SSH_ID[1]}"
+  ANYWHERE_ARGS=()
+  skip=0
+  for a in "$@"; do
+    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    if [ "$a" = -i ]; then skip=1; continue; fi
+    ANYWHERE_ARGS+=("$a")
+  done
 fi
 
 # ── Kexec test ───────────────────────────────────────────────────────────────
 if [ "$KEXEC_ONLY" -eq 1 ]; then
   step "Booting $TARGET into the NixOS installer (kexec only, disk untouched)"
   # --flake is required, but nothing is built in the kexec phase
-  "${ANYWHERE[@]}" --phases kexec --flake ".#$HOST" --target-host "$TARGET" "$@"
+  "${ANYWHERE[@]}" --phases kexec --flake ".#$HOST" --target-host "$TARGET" "${ANYWHERE_ARGS[@]}"
   step "What the installer sees"
   # The installer has a new host key of its own: don't record it
   ssh "${SSH_ID[@]}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$TARGET" '
@@ -136,7 +146,7 @@ KEYS=$("${NIX[@]}" eval --raw ".#nixosConfigurations.$HOST.config.nix.settings" 
 ARGS+=(--option extra-substituters "$SUBST" --option extra-trusted-public-keys "$KEYS")
 
 step "nixos-anywhere: $HOST on $TARGET"
-"${ANYWHERE[@]}" "${ARGS[@]}" "$@"
+"${ANYWHERE[@]}" "${ARGS[@]}" "${ANYWHERE_ARGS[@]}"
 
 step "Done"
 echo "Installed $HOST. It reboots into NixOS; log in with: ssh $HOST"

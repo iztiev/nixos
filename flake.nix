@@ -96,6 +96,10 @@
         specialArgs = { inherit inputs; };
         modules = [
           ./hosts/${name}
+          # The commit each system was built from: `nixos-version
+          # --configuration-revision` on the machine. "<rev>-dirty" when built
+          # with uncommitted changes.
+          { system.configurationRevision = self.rev or self.dirtyRev or null; }
           inputs.disko.nixosModules.disko
           ./modules/nixos
 

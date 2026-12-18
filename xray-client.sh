@@ -7,11 +7,14 @@
 #   ./xray-client.sh remove <name>        revoke a client
 #   ./xray-client.sh link <name> [--qr]   share link (vless://...), or a QR code
 #   ./xray-client.sh deploy               rebuild xraya to apply the changes
+#   ./xray-client.sh deploy --dirty       the same with uncommitted changes (emergencies)
 #
 # A client's name is lowercase letters, digits and '-' (e.g. pixel, mom-phone).
 # Its UUID and shortId go into secrets/hosts/xraya.yaml (sops, admin key),
 # the name into hosts/xraya/xray-clients.nix. add and remove change only these
-# files: run deploy, then commit and push.
+# files: commit them, then deploy (it refuses uncommitted changes, so xraya
+# only ever runs a commit; `nixos-version --configuration-revision` there
+# shows which one), then push.
 #
 # For a NixOS workstation as client (services.xray-custom, xray.nix), put the
 # printed values into secrets/hosts/<host>.yaml: vless-id, vless-short-id,
@@ -64,7 +67,7 @@ case "${1:-}" in
     # Insert before the list's closing bracket
     sed -i "s/^\]$/  \"$name\"\n]/" "$LIST"
     exists "$name" || die "could not add $name to $LIST"
-    green "Added $name. Apply with: $0 deploy"
+    green "Added $name. Commit, then apply with: $0 deploy"
     echo "Share link (v2rayN, v2rayNG, Streisand, ...):"
     link "$name"
     echo "Or as QR code: $0 link $name --qr"
@@ -79,7 +82,7 @@ case "${1:-}" in
     sops unset "$SECRETS" "[\"xray-client-$name-id\"]"
     sops unset "$SECRETS" "[\"xray-client-$name-short-id\"]"
     sed -i "/^ *\"$name\" *$/d" "$LIST"
-    green "Removed $name. Apply with: $0 deploy"
+    green "Removed $name. Commit, then apply with: $0 deploy"
     ;;
 
   link)
@@ -94,6 +97,22 @@ case "${1:-}" in
     ;;
 
   deploy)
+    # Only committed states: the build is stamped with the commit
+    # (flake.nix: system.configurationRevision), so xraya always runs
+    # something that is in git. Untracked files don't count: a flake ignores them.
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+      if [ "${2:-}" = --dirty ]; then
+        red "Deploying uncommitted changes: xraya will report <commit>-dirty."
+      else
+        git status --short --untracked-files=no >&2
+        die "uncommitted changes (above): commit them first, or use '$0 deploy --dirty'"
+      fi
+    fi
+    # Not fatal, but the commit should reach GitHub too
+    if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) \
+       && [ -n "$(git log --oneline "$upstream..HEAD")" ]; then
+      red "Note: commits not pushed to $upstream yet; push after deploying."
+    fi
     # Built here, copied to xraya and activated there with sudo (iztiev's
     # password: root can't log in over SSH)
     nixos-rebuild switch --flake ".#$SERVER" --target-host "$SERVER" --sudo --ask-sudo-password

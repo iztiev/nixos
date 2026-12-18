@@ -7,6 +7,13 @@
   nixpkgs.overlays = [ (import ../../../overlays/default.nix { inherit inputs; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  # numtide's binary cache: prebuilt llm-agents packages (flake.nix), so
+  # e.g. ccusage isn't compiled locally. Key from their README.
+  nix.settings.extra-substituters = [ "https://cache.numtide.com" ];
+  nix.settings.extra-trusted-public-keys = [
+    "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+  ];
+
   # ── Memory & disks ──
   # No disk swap: RAM compression (zram) instead
   swapDevices = lib.mkForce [];

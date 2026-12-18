@@ -14,5 +14,9 @@
     # Code Assist, so it's not here.
     antigravity-cli  # agy
     antigravity-hub  # the Antigravity app
+
+    # Token usage and cost reports from the agents' local logs (Claude Code,
+    # agy, ...): ccusage daily / monthly / session / blocks (5-hour windows).
+    ccusage
   ];
 }

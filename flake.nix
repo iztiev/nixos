@@ -53,12 +53,11 @@
     };
 
     # AI coding tools, bumped daily by a bot (numtide): Claude Code, Claude
-    # Desktop, Google's Antigravity CLI (agy) and app. nixpkgs trails their
-    # releases; `nix flake update llm-agents` picks up new ones.
-    llm-agents = {
-      url = "github:numtide/llm-agents.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # Desktop, Google's Antigravity CLI (agy) and app, ccusage. nixpkgs trails
+    # their releases; `nix flake update llm-agents` picks up new ones.
+    # Deliberately on its own nixpkgs (no follows): numtide's binary cache
+    # (roles/common.nix) only has builds made with their nixpkgs.
+    llm-agents.url = "github:numtide/llm-agents.nix";
 
     # Private: thea's ASUS-signed DSP firmware, copied from its Windows install.
     # Fetched over SSH, so fetching it needs a key with access to the repo.
@@ -82,8 +81,11 @@
           inputs.izosevka.nixosModules.default
           {
             nixpkgs.overlays = [
-              # Packages under pkgs.llm-agents.*, built with this nixpkgs.
-              inputs.llm-agents.overlays.shared-nixpkgs
+              # Packages under pkgs.llm-agents.*, exactly as numtide builds
+              # them, so they come prebuilt from cache.numtide.com.
+              (final: _: {
+                llm-agents = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system};
+              })
             ];
           }
 

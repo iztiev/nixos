@@ -11,7 +11,7 @@ keys:
   # gaia: placeholder (a throwaway key) until install.sh puts its host key here
   - &gaia age1znlpul3ygwkc8324n3jvu365c84uq6n2a5ztsj6670y4spegg50sjnf5zt
   # xraya: placeholder (a throwaway key) until deploy-new.sh puts its host key here
-  - &xraya age1dfpqkhnvtvk92jy3tmzuelvpkytyfhs7x4jq42urw95ehevw4slqjuanf2
+  - &xraya age1906gkkfhrm9aus6z0395sj5sn63jj5qm2ssyppgxkps88mm40qyqsfh8wt
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:

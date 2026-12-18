@@ -57,6 +57,16 @@ for i in "${!args[@]}"; do
   [ "${args[$i]}" = -i ] && SSH_ID=(-i "${args[$((i + 1))]}")
 done
 
+# If that key has a passphrase, unlock it once in an ssh-agent of this run's
+# own: nixos-anywhere opens many SSH connections (it copies the key, so an
+# agent outside doesn't help unless it already holds it), and each would ask.
+# The agent is stopped on exit.
+if [ ${#SSH_ID[@]} -gt 0 ] && ! ssh-keygen -y -P "" -f "${SSH_ID[1]}" >/dev/null 2>&1; then
+  eval "$(ssh-agent -s)" >/dev/null
+  trap 'rm -rf "$TMP"; ssh-agent -k >/dev/null 2>&1' EXIT
+  ssh-add "${SSH_ID[1]}" || die "could not unlock ${SSH_ID[1]}"
+fi
+
 # ── Kexec test ───────────────────────────────────────────────────────────────
 if [ "$KEXEC_ONLY" -eq 1 ]; then
   step "Booting $TARGET into the NixOS installer (kexec only, disk untouched)"

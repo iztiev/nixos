@@ -27,7 +27,7 @@ with lib;
 
     # ── Proxy ──
     # VLESS + Reality. SOCKS on 127.0.0.1:10808, HTTP on 127.0.0.1:10809.
-    services.xray-custom.enable = true;
+    services.xray-custom.enable = mkDefault true;
 
     # ── Networking ──
     networking.networkmanager.enable = true;
@@ -51,12 +51,13 @@ with lib;
     programs.nix-ld.enable = true;
 
     # ── NCALayer ──
-    programs.ncalayer = {
+    # x86_64 only: it ships its own amd64 Java runtime.
+    programs.ncalayer = mkIf pkgs.stdenv.hostPlatform.isx86_64 {
       enable = true;
       installCerts = true;
     };
 
-    environment.systemPackages = [
+    environment.systemPackages = optionals config.programs.ncalayer.enable [
       # "Stop NCALayer" in the app launcher. NCALayer's only quit option is in its
       # tray icon menu, which isn't always available (no tray, or a tray-less session).
       #

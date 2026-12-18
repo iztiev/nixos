@@ -58,32 +58,37 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, home-manager, firefox-addons, plasma-manager, ... }: {
-    nixosConfigurations.rhea = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs; };
-      modules = [
-        ./hosts/rhea
-        inputs.disko.nixosModules.disko
-        ./modules/nixos
+  outputs = inputs@{ self, nixpkgs, home-manager, firefox-addons, plasma-manager, ... }:
+    let
+      # Every host gets the same modules; hosts/<name> picks what it enables
+      # and sets its own nixpkgs.hostPlatform.
+      mkHost = name: nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./hosts/${name}
+          inputs.disko.nixosModules.disko
+          ./modules/nixos
 
-        inputs.lanzaboote.nixosModules.lanzaboote
-        inputs.sops-nix.nixosModules.sops
-        inputs.ncalayer.nixosModules.default
-        inputs.izosevka.nixosModules.default
-        { nixpkgs.overlays = [ inputs.nix-claude-code.overlays.default ]; }
+          inputs.lanzaboote.nixosModules.lanzaboote
+          inputs.sops-nix.nixosModules.sops
+          inputs.ncalayer.nixosModules.default
+          inputs.izosevka.nixosModules.default
+          { nixpkgs.overlays = [ inputs.nix-claude-code.overlays.default ]; }
 
-        home-manager.nixosModules.home-manager
-        {
-          home-manager.useGlobalPkgs = true;
-          home-manager.useUserPackages = true;
-          home-manager.extraSpecialArgs = { inherit inputs; };
-          home-manager.users.iztiev = import ./home-manager/home.nix;
-          home-manager.sharedModules = [
-            plasma-manager.homeModules.plasma-manager
-            inputs.cosmic-manager.homeManagerModules.cosmic-manager
-          ];
-        }
-      ];
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.extraSpecialArgs = { inherit inputs; };
+            home-manager.users.iztiev = import ./home-manager/home.nix;
+            home-manager.sharedModules = [
+              plasma-manager.homeModules.plasma-manager
+              inputs.cosmic-manager.homeManagerModules.cosmic-manager
+            ];
+          }
+        ];
+      };
+    in {
+      nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" ] mkHost;
     };
-  };
 }

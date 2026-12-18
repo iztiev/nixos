@@ -9,12 +9,14 @@ NixOS 25.11 flakes-based system configuration for host **rhea**.
 ## Repository layout
 
 ```
-flake.nix                       # All inputs + nixosConfigurations.rhea
+flake.nix                       # All inputs + nixosConfigurations (one per hosts/<name>)
 hosts/
   rhea/
     default.nix                 # rhea's system config: turns on the modules it uses
     hardware-configuration.nix  # Kernel modules / CPU only (filesystems come from disko)
     disko.nix                   # Disk layout of the Patriot NVMe (ESP + ext4 root)
+    home/                       # rhea-only Home Manager parts (monitor layouts)
+  thea/                         # ASUS Zenbook A16, Snapdragon X2 (aarch64): skeleton, not installed yet
 modules/
   nixos/                        # Shared; each feature is off until a host enables it
     default.nix                 # Imports every module below

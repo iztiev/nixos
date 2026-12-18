@@ -17,6 +17,7 @@ hosts/
     disko.nix                   # Disk layout of the Patriot NVMe (ESP + ext4 root)
     home/                       # rhea-only Home Manager parts (monitor layouts)
   thea/                         # ASUS Zenbook A16, Snapdragon X2 (aarch64), whole disk: skeleton, not installed yet
+  xraya/                        # Hetzner Cloud server: xray VLESS/REALITY + Seafile (see hosts/xraya/README.md)
 modules/
   nixos/                        # Shared; each feature is off until a host (or role) enables it
     default.nix                 # Imports the four groups below
@@ -29,6 +30,8 @@ modules/
       sops.nix                  # Host-key decryption, passwords; personal secrets (secrets.personal.enable)
       docker.nix                # Rootless Docker, optional NVIDIA GPU (services.docker-custom.enable)
       xray.nix                  # VLESS/REALITY proxy (services.xray-custom.enable)
+      xray-server.nix           # VLESS/REALITY server on 443 (services.xray-server.enable)
+      seafile-server.nix        # Seafile in Podman behind Caddy (services.seafile-server.enable)
     desktop/
       cosmic.nix                # COSMIC + COSMIC Greeter (services.cosmic.enable)
       kde.nix                   # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
@@ -37,11 +40,14 @@ modules/
     roles/
       common.nix                # Every host: users, SSH, locale, nix settings
       desktop.nix               # Workstations (roles.desktop.enable): desktop basics, xray, NCALayer
+      minimal.nix               # Single-purpose servers (roles.minimal.enable): no Home Manager, docs, dev tools
   home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
 secrets/                        # sops files: common, workstation, hosts/<name> (see Secrets)
 .sops.yaml                      # Who can decrypt what: admin key + each host's key
+xray-client.sh                  # xraya's proxy clients and deploys (hosts/xraya/README.md)
+deploy-new.sh                   # Install a server over SSH with nixos-anywhere
 overlays/default.nix            # Custom nixpkgs overlays (empty stub)
 pkgs/default.nix                # Custom derivations (empty stub)
 ```

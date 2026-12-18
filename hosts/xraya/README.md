@@ -1,0 +1,203 @@
+# xraya — xray VLESS/REALITY server
+
+Hetzner Cloud x86 server. It runs the proxy that rhea, thea and the phone
+connect through, with Seafile as the website it hides behind. It took over
+anthea's role with the same identity (REALITY key, client UUIDs, domain), so
+clients didn't change.
+
+The machine has no copy of this repo: it is built on a workstation and pushed
+to it. Everything below is run **from `~/nixos` on rhea or thea**, unless it
+says "on xraya".
+
+---
+
+## How it works
+
+```
+               :443  xray (REALITY) ── proxy clients ──> internet
+                       │
+                       └─ everything else, with a PROXY header ──> 127.0.0.1:8443
+                                                                     Caddy (TLS)
+                                                                       │
+                                                              127.0.0.1:8000
+                                                              Seafile (Podman)
+                                                              ├─ MariaDB
+                                                              └─ Redis
+               :80   Caddy: Let's Encrypt HTTP-01, redirect to https
+```
+
+A client with a valid UUID and shortId is proxied. Anyone else (a browser, a
+scanner) gets the real Seafile site with a real certificate, so the domain
+looks like an ordinary website.
+
+| Part | Runs as | Defined in |
+|---|---|---|
+| xray | NixOS service `xray`, throwaway user (DynamicUser), may bind 443 | `modules/nixos/services/xray-server.nix` |
+| Caddy | NixOS service `caddy`, user `caddy` | `modules/nixos/services/seafile-server.nix` |
+| Seafile, MariaDB, Redis | Podman containers (root), services `podman-seafile*` | `modules/nixos/services/seafile-server.nix` |
+
+Open ports: 22 (SSH), 80, 443. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
+certificates in `/var/lib/caddy`.
+
+The system is minimal (`roles.minimal`): no Home Manager, development tools,
+docs, fonts or nixpkgs copy.
+
+## Files
+
+```
+hosts/xraya/
+  default.nix                 # host: boot, network, which services
+  disko.nix                   # disk layout (/dev/sda: BIOS boot + ESP + ext4)
+  hardware-configuration.nix  # generated at install
+  xray-clients.nix            # client names (managed by xray-client.sh)
+secrets/hosts/xraya.yaml      # sops: admin key + xraya's host key
+xray-client.sh                # clients and deploys
+deploy-new.sh                 # (re)install from scratch
+```
+
+Secrets in `secrets/hosts/xraya.yaml`:
+
+| Key | What |
+|---|---|
+| `domain` | the site's domain = REALITY serverName (kept out of the repo) |
+| `acme-email` | Let's Encrypt account email |
+| `xray-reality-private-key`, `xray-reality-public-key` | the server's x25519 pair (public half goes into share links) |
+| `xray-client-<name>-id`, `xray-client-<name>-short-id` | one pair per client |
+| `seafile-*` | DB passwords, JWT key, first admin login |
+
+Look at or edit them with `sops secrets/hosts/xraya.yaml` (needs the admin key
+in `~/.config/sops/age/keys.txt`).
+
+---
+
+## Clients
+
+```bash
+./xray-client.sh list                # names
+./xray-client.sh add mom-phone       # new UUID + shortId, prints the vless:// link
+./xray-client.sh link mom-phone      # print the link again
+./xray-client.sh link mom-phone --qr # as a QR code for phone apps
+./xray-client.sh remove pixel        # revoke (asks first)
+```
+
+`add` and `remove` only change `hosts/xraya/xray-clients.nix` and the sops
+file. Apply them:
+
+```bash
+git add -A && git commit -m "xray: add mom-phone"
+./xray-client.sh deploy
+git push
+```
+
+The link is a credential: send it privately, and `clear` the terminal after
+showing a QR code.
+
+**A NixOS workstation as a client** (`services.xray-custom`, enabled by
+`roles.desktop`): put its values into `secrets/hosts/<host>.yaml`:
+`vless-id`, `vless-short-id`, `vless-public-key` (all three readable from the
+`link` output: the UUID before `@`, `sid=`, `pbk=`) and `vless-email` (any
+label). The server's address and port come from `secrets/workstation.yaml`.
+
+## Deploying changes
+
+Any change to xraya (its host files, the modules above, flake inputs):
+
+```bash
+git commit ...                 # deploy refuses uncommitted changes
+./xray-client.sh deploy        # asks for iztiev's sudo password on xraya
+git push
+```
+
+It builds the system on this machine, copies it to xraya over SSH and
+activates it there; only changed services restart. The prompt reads
+`[sudo] password for xraya:`: that is the host name, the password is
+iztiev's. `deploy --dirty` deploys uncommitted changes in an emergency.
+
+Which commit is running:
+
+```bash
+ssh xraya nixos-version --configuration-revision
+```
+
+Security updates: after `nix flake update` on a workstation (and a commit),
+deploy xraya too.
+
+### Rolling back
+
+```bash
+nixos-rebuild switch --rollback --target-host xraya --sudo --ask-sudo-password
+```
+
+Or pick an older generation in GRUB from the Hetzner Console (Console button,
+then reboot).
+
+---
+
+## Checking on it
+
+All read-only, as iztiev:
+
+```bash
+ssh xraya systemctl status xray caddy podman-seafile podman-seafile-db podman-seafile-redis
+ssh xraya systemctl --failed
+ssh xraya journalctl -u xray -n 50          # proxy
+ssh xraya journalctl -u caddy -n 50         # certificates, site
+ssh xraya journalctl -u podman-seafile -n 50
+ssh xraya curl -sI http://127.0.0.1:8000    # Seafile answers (302 to login)
+```
+
+Containers belong to root: `podman ps` as iztiev shows nothing, use
+`sudo podman ps` (on xraya).
+
+Through the proxy, from rhea or thea:
+
+```bash
+curl -x socks5h://127.0.0.1:10808 https://ifconfig.me   # prints xraya's IP
+```
+
+Restart something (on xraya): `sudo systemctl restart xray` (or `caddy`,
+`podman-seafile`).
+
+## Seafile
+
+The admin account is `seafile-admin-email` / `seafile-admin-password` from
+the secrets; they are only used when Seafile starts on an empty data folder.
+Changing the password later happens in Seafile itself, not in sops.
+
+Container images are pulled at first start, by tag (`mariadb:10.11`,
+`redis:7-alpine`, `seafile-mc:13.0-latest`). To update them (on xraya):
+
+```bash
+sudo podman pull docker.io/seafileltd/seafile-mc:13.0-latest
+sudo systemctl restart podman-seafile
+```
+
+---
+
+## Reinstalling from scratch
+
+NixOS xraya allows no root login, and Hetzner's `id_hetzner` key works only on
+Hetzner's own systems. So:
+
+1. Hetzner Console: **Rescue** (with your SSH key) and **Reboot**, or
+   **Rebuild** with Ubuntu.
+2. Forget the old host key: `ssh-keygen -R 5.222.78.97; ssh-keygen -R xraya`
+3. Install, by IP (the `xraya` alias would check the rescue system's host key
+   against xraya's and refuse):
+   ```bash
+   ./deploy-new.sh xraya root@5.222.78.97 -i ~/.ssh/id_hetzner
+   ```
+   It asks for `id_hetzner`'s passphrase once, then `WIPE`. It makes a new
+   host key, adds it to `.sops.yaml` and re-encrypts the secrets.
+4. Commit and push what it changed (`.sops.yaml`, `keys/hosts/xraya.pub`,
+   `secrets/`, `hardware-configuration.nix`), then `rebuild` rhea and thea so
+   they trust the new host key.
+
+Seafile starts empty; to keep its files, copy `/var/lib/seafile` off first
+and back afterwards (with containers stopped, `rsync -a --numeric-ids`).
+
+## Moving to another IP
+
+1. `HostName` in `modules/home-manager/ssh/files/config`, rebuild workstations.
+2. Point the domain's DNS A record at the new IP. Clients use the domain, so
+   nothing else changes.

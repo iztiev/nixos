@@ -37,8 +37,7 @@
     unzip
     jq
 
-    # Internet
-    chromium
+    # Internet (Chromium: modules/home-manager/chromium)
     qbittorrent
     postman
     keystore-explorer

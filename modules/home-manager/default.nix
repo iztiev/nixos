@@ -4,6 +4,7 @@
     ./cosmic/default.nix
     ./development/default.nix
     ./firefox/default.nix
+    ./chromium/default.nix
     ./kde/default.nix
     ./ssh/default.nix
     ./secrets-links.nix

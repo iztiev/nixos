@@ -85,6 +85,41 @@
     };
   };
 
+  # ── Fn lock: F1-F12 are function keys, Fn+F1..F12 the media keys ──
+  # The kernel patch for this keyboard starts every boot with Fn lock off
+  # (media keys first). This sends the keyboard the same command the driver
+  # uses, with "on": report 0x5a d0 4e 01, padded to 64 bytes (the keyboard
+  # ignores shorter ones). Again after sleep, in case the keyboard resets.
+  # Fn+Esc still toggles it; the driver doesn't see this change, so the first
+  # Fn+Esc after boot may do nothing (it "turns on" what is already on).
+  systemd.services.asus-fn-lock = let
+    fnLock = pkgs.writers.writePython3 "asus-fn-lock" { } ''
+      import fcntl
+      import glob
+      import os
+
+      # HIDIOCSFEATURE(64): _IOC(READ|WRITE, 'H', 0x06, 64)
+      HIDIOCSFEATURE_64 = 0xC0404806
+      report = bytearray(64)
+      report[0:4] = [0x5A, 0xD0, 0x4E, 0x01]
+
+      for dev in glob.glob("/sys/class/hidraw/hidraw*"):
+          if "0B05:4B42" in os.path.realpath(dev + "/device"):
+              node = "/dev/" + os.path.basename(dev)
+              with open(node, "rb+", buffering=0) as f:
+                  fcntl.ioctl(f, HIDIOCSFEATURE_64, report)
+              print("Fn lock on:", node)
+    '';
+  in {
+    description = "Fn lock on for the ASUS keyboard (F1-F12 as function keys)";
+    wantedBy = [ "multi-user.target" "post-resume.target" ];
+    after = [ "systemd-udev-settle.service" "post-resume.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = fnLock;
+    };
+  };
+
   # ── Docker ──
   # Rootless, like rhea, but no GPU access (useNvidiaGpu): no NVIDIA here.
   # Images must be arm64 (or multi-arch); amd64-only images won't run.

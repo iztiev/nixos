@@ -44,9 +44,11 @@ lib.mkIf osConfig.services.cosmic.enable {
         value = {
           __type = "tuple";
           value = [
-            # Left: app menu, then the task manager (KDE: kickoff, iconTasks).
+            # Left: app menu, workspace numbers (current one highlighted,
+            # click to switch), then the task manager (KDE: kickoff, iconTasks).
             [
               "com.system76.CosmicPanelAppButton"
+              "com.system76.CosmicAppletWorkspaces"
               "com.system76.CosmicAppList"
             ]
             # Right: the tray, with the clock at the far edge (KDE: systemTray,

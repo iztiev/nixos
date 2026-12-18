@@ -9,5 +9,11 @@
     # the app in a container where Claude Code sessions it starts get no sudo
     # and no /etc/ssh. So here Cowork reports missing virtualization tools.
     claude-desktop
+
+    # Google's Antigravity, from the llm-agents overlay (flake.nix). agy is
+    # the terminal agent for personal Google accounts (free, AI Pro/Ultra);
+    # Gemini CLI now serves only enterprise Code Assist, so it's not here.
+    llm-agents.antigravity-cli  # agy
+    llm-agents.antigravity-hub  # the Antigravity app
   ];
 }

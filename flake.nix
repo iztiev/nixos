@@ -64,6 +64,13 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # AI coding tools, bumped daily by a bot (numtide). Used for Google's
+    # Antigravity CLI (agy) and app; nixpkgs trails their releases.
+    llm-agents = {
+      url = "github:numtide/llm-agents.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Private: thea's ASUS-signed DSP firmware, copied from its Windows install.
     # Fetched over SSH, so fetching it needs a key with access to the repo.
     glymur-firmware.url = "git+ssh://git@github.com/iztiev/glymur-firmware";
@@ -88,6 +95,8 @@
             nixpkgs.overlays = [
               inputs.nix-claude-code.overlays.default
               inputs.claude-desktop.overlays.default
+              # Packages under pkgs.llm-agents.*, built with this nixpkgs.
+              inputs.llm-agents.overlays.shared-nixpkgs
             ];
           }
 

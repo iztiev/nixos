@@ -1,0 +1,200 @@
+# Seafile (file sync, the `domain` site), served by Caddy. It is also the
+# cover site for the xray REALITY server (xray-server.nix): xray owns TCP 443
+# and passes non-proxy traffic to Caddy on 127.0.0.1:8443, with a PROXY header
+# carrying the real client address.
+#
+#   :443  xray ──> 127.0.0.1:8443 Caddy ──> 127.0.0.1:8000 seafile
+#   :80   Caddy: ACME HTTP-01 challenges, everything else redirected to https
+#
+# Seafile, MariaDB and Redis run as Podman containers (Seafile isn't packaged
+# in nixpkgs), as in anthea's compose.yml. They share the `seafile` network;
+# only Seafile is published, on loopback. Data, the same layout as anthea's
+# data/ folder:
+#   /var/lib/seafile/mysql    MariaDB
+#   /var/lib/seafile/data     Seafile (/shared in the container)
+#
+# Secrets, in secrets/hosts/<host>.yaml: domain, acme-email,
+# seafile-jwt-private-key, seafile-db-password, seafile-db-root-password,
+# seafile-admin-email and seafile-admin-password (the last two are used only
+# when Seafile starts on an empty data folder).
+{ config, lib, pkgs, ... }:
+let
+  cfg = config.services.seafile-server;
+  hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
+  ph = config.sops.placeholder;
+  podman = "${config.virtualisation.podman.package}/bin/podman";
+  units = map (n: "podman-${n}.service") [ "seafile-db" "seafile-redis" "seafile" ];
+in
+{
+  options.services.seafile-server.enable =
+    lib.mkEnableOption "Seafile in Podman behind Caddy (the xray-server cover site)";
+
+  config = lib.mkIf cfg.enable {
+    sops.secrets = lib.genAttrs [
+      "domain"
+      "acme-email"
+      "seafile-jwt-private-key"
+      "seafile-db-password"
+      "seafile-db-root-password"
+      "seafile-admin-email"
+      "seafile-admin-password"
+    ] (_: { sopsFile = hostSecrets; });
+
+    # Env files, read by podman (--env-file) and systemd: KEY=value, no quotes
+    # (podman would keep them as part of the value).
+    sops.templates = {
+      "seafile-db.env" = {
+        content = ''
+          MYSQL_ROOT_PASSWORD=${ph.seafile-db-root-password}
+        '';
+        restartUnits = [ "podman-seafile-db.service" ];
+      };
+      "seafile.env" = {
+        content = ''
+          SEAFILE_SERVER_HOSTNAME=${ph.domain}
+          SEAFILE_MYSQL_DB_PASSWORD=${ph.seafile-db-password}
+          INIT_SEAFILE_MYSQL_ROOT_PASSWORD=${ph.seafile-db-root-password}
+          JWT_PRIVATE_KEY=${ph.seafile-jwt-private-key}
+          INIT_SEAFILE_ADMIN_EMAIL=${ph.seafile-admin-email}
+          INIT_SEAFILE_ADMIN_PASSWORD=${ph.seafile-admin-password}
+        '';
+        restartUnits = [ "podman-seafile.service" ];
+      };
+      "caddy.env" = {
+        owner = config.services.caddy.user;
+        content = ''
+          SEAFILE_HOSTNAME=${ph.domain}
+          ACME_EMAIL=${ph.acme-email}
+        '';
+        restartUnits = [ "caddy.service" ];
+      };
+    };
+
+    # ── Containers ──
+    virtualisation.podman.enable = true;
+    virtualisation.oci-containers.backend = "podman";
+
+    systemd.tmpfiles.rules = [
+      "d /var/lib/seafile 0750 root root -"
+      "d /var/lib/seafile/mysql 0750 root root -"
+      "d /var/lib/seafile/data 0750 root root -"
+    ];
+
+    # The containers' network; they find each other by name (db, redis)
+    systemd.services.podman-network-seafile = {
+      description = "Podman network for Seafile";
+      before = units;
+      requiredBy = units;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = "${podman} network exists seafile || ${podman} network create seafile";
+    };
+
+    virtualisation.oci-containers.containers = {
+      seafile-db = {
+        image = "docker.io/library/mariadb:10.11";
+        cmd = [
+          "--innodb-buffer-pool-size=32M"
+          "--innodb-log-buffer-size=4M"
+          "--performance-schema=OFF"
+          "--max-connections=30"
+          "--table-open-cache=200"
+          "--key-buffer-size=4M"
+        ];
+        environment = {
+          MYSQL_LOG_CONSOLE = "true";
+          MARIADB_AUTO_UPGRADE = "1";
+        };
+        environmentFiles = [ config.sops.templates."seafile-db.env".path ];
+        volumes = [ "/var/lib/seafile/mysql:/var/lib/mysql" ];
+        networks = [ "seafile" ];
+        extraOptions = [
+          "--network-alias=db"
+          "--memory=192m"
+          "--health-cmd=/usr/local/bin/healthcheck.sh --connect --innodb_initialized"
+          "--health-interval=20s"
+          "--health-start-period=30s"
+          "--health-retries=10"
+        ];
+        # The unit is up only once the database answers, so Seafile (dependsOn)
+        # starts after it
+        podman.sdnotify = "healthy";
+      };
+
+      seafile-redis = {
+        image = "docker.io/library/redis:7-alpine";
+        cmd = [ "redis-server" "--maxmemory" "32mb" "--maxmemory-policy" "allkeys-lru" "--save" "" ];
+        networks = [ "seafile" ];
+        extraOptions = [ "--network-alias=redis" "--memory=64m" ];
+      };
+
+      seafile = {
+        image = "docker.io/seafileltd/seafile-mc:13.0-latest";
+        dependsOn = [ "seafile-db" "seafile-redis" ];
+        ports = [ "127.0.0.1:8000:80" ];
+        volumes = [ "/var/lib/seafile/data:/shared" ];
+        networks = [ "seafile" ];
+        environment = {
+          SEAFILE_MYSQL_DB_HOST = "db";
+          SEAFILE_MYSQL_DB_USER = "seafile";
+          SEAFILE_MYSQL_DB_CCNET_DB_NAME = "ccnet_db";
+          SEAFILE_MYSQL_DB_SEAFILE_DB_NAME = "seafile_db";
+          SEAFILE_MYSQL_DB_SEAHUB_DB_NAME = "seahub_db";
+          SEAFILE_SERVER_PROTOCOL = "https";
+          TIME_ZONE = "UTC";
+          ENABLE_SEADOC = "false";
+          CACHE_PROVIDER = "redis";
+          REDIS_HOST = "redis";
+          REDIS_PORT = "6379";
+        };
+        environmentFiles = [ config.sops.templates."seafile.env".path ];
+        extraOptions = [ "--memory=640m" ];
+      };
+    };
+
+    # ── Caddy ──
+    # The site address comes from caddy.env ({$SEAFILE_HOSTNAME}), so the domain
+    # stays out of this public repo and the world-readable Nix store.
+    services.caddy = {
+      enable = true;
+      environmentFile = config.sops.templates."caddy.env".path;
+      globalConfig = ''
+        email {$ACME_EMAIL}
+        https_port 8443
+        auto_https disable_redirects
+
+        servers :8443 {
+          listener_wrappers {
+            # xray passes the real client address in a PROXY header (xver 1)
+            proxy_protocol {
+              timeout 5s
+              allow 127.0.0.1/32
+            }
+            tls
+          }
+          protocols h1 h2
+        }
+      '';
+      # 8443 isn't opened in the firewall: only xray, on this machine, reaches it
+      extraConfig = ''
+        http://{$SEAFILE_HOSTNAME} {
+          redir https://{$SEAFILE_HOSTNAME}{uri} permanent
+        }
+
+        {$SEAFILE_HOSTNAME} {
+          reverse_proxy 127.0.0.1:8000 {
+            flush_interval -1
+            transport http {
+              read_timeout 1h
+              write_timeout 1h
+            }
+          }
+        }
+      '';
+    };
+
+    networking.firewall.allowedTCPPorts = [ 80 ];
+  };
+}

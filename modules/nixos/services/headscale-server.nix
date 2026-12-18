@@ -124,6 +124,10 @@ in
           path = pkgs.writeText "headscale-policy.json" (builtins.toJSON cfg.policy);
         };
 
+        # The CLI's socket: the headscale group may use it too (Headscale's own
+        # default is owner-only), so admins in that group need no sudo
+        unix_socket_permission = "0770";
+
         # Versions are pinned by flake.lock; upgrades are deliberate
         # (0.30 migrates the database irreversibly: back it up first)
         disable_check_updates = true;

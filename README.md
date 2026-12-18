@@ -4,7 +4,7 @@ One flake for all my machines: workstations, a home server and Hetzner servers. 
 nixos-unstable with flakes, disko, sops-nix and Home Manager. Each machine is `hosts/<name>`,
 and shared modules stay off until a host or its role turns them on.
 
-**Machines:** rhea (desktop) · thea (ARM laptop) · gaia (home Docker server) · xraya (web front,
+**Machines:** rhea (desktop) · thea (ARM laptop) · gaia (home container server) · xraya (web front,
 Hetzner). See [Infrastructure](#infrastructure).
 
 ---
@@ -24,8 +24,8 @@ xraya.sh                xraya: its tools and deploys
 docs/                   guides that aren't about one machine
 ```
 
-A NixOS module is switched on by an option it declares, e.g. `services.docker-custom.enable`
-in `modules/nixos/services/docker.nix`; hosts and roles set these.
+A NixOS module is switched on by an option it declares, e.g. `services.podman-custom.enable`
+in `modules/nixos/services/podman.nix`; hosts and roles set these.
 
 ---
 
@@ -71,9 +71,9 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 
 | Host | Hardware | Where | Role | Status |
 |---|---|---|---|---|
-| **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Docker with GPU, Steam, Secure Boot | installed |
-| **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Docker | installed |
-| **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless Docker server | prepared, not installed |
+| **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Podman with GPU, Steam, Secure Boot | installed |
+| **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Podman | installed |
+| **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless container server (Podman) | prepared, not installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
 | **anthea** | Hetzner Cloud | Helsinki, private network | Headscale (mesh VPN control server) | planned |
 | **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
@@ -91,7 +91,7 @@ flowchart TB
     subgraph home["Home"]
         rhea["rhea<br/>desktop"]
         thea["thea<br/>laptop"]
-        gaia["gaia<br/>Docker server<br/>(LAN only)"]
+        gaia["gaia<br/>container server<br/>(LAN only)"]
     end
 
     subgraph hetzner["Hetzner, Helsinki"]

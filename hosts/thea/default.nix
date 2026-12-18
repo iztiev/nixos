@@ -162,10 +162,10 @@
     };
   };
 
-  # ── Docker ──
-  # Rootless, like rhea, but no GPU access (useNvidiaGpu): no NVIDIA here.
-  # Images must be arm64 (or multi-arch); amd64-only images won't run.
-  services.docker-custom.enable = true;
+  # ── Containers ──
+  # Rootless Podman, like rhea, but no GPU access (useNvidiaGpu): no NVIDIA
+  # here. Images must be arm64 (or multi-arch); amd64-only images won't run.
+  services.podman-custom.enable = true;
 
   system.stateVersion = "27.05";
 }

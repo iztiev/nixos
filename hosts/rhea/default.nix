@@ -68,8 +68,8 @@
     # options rtw89_pci disable_aspm_l1=Y disable_aspm_l1ss=Y
   '';
 
-  # ── Docker ──
-  services.docker-custom = {
+  # ── Containers (rootless Podman, `docker` works too) ──
+  services.podman-custom = {
     enable = true;
     useNvidiaGpu = true;
   };

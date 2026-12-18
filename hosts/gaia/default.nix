@@ -1,6 +1,6 @@
 # gaia: MacBook Pro 16" 2019 (MacBookPro16,1: i9-9980HK, 32 GB, Apple T2),
-# headless Docker server. No GUI at all (no roles.desktop), lid closed, wired
-# Ethernet through a USB-C adapter.
+# headless container server (rootless Podman). No GUI at all (no
+# roles.desktop), lid closed, wired Ethernet through a USB-C adapter.
 #
 # Disk: NixOS only, macOS removed (disko.nix).
 { config, pkgs, lib, inputs, ... }:
@@ -70,12 +70,13 @@
     linkConfig.RequiredForOnline = "routable";
   };
 
-  # ── Docker ──
-  # Rootless, as iztiev (modules/nixos/services/docker.nix). Linger starts
-  # iztiev's user services, the Docker daemon among them, at boot instead of
-  # at first login. Published ports go through the NixOS firewall (rootless
-  # Docker doesn't bypass it): open them in networking.firewall.allowedTCPPorts.
-  services.docker-custom.enable = true;
+  # ── Containers ──
+  # Rootless Podman, as iztiev (modules/nixos/services/podman.nix). Linger
+  # starts iztiev's user services at boot instead of at first login, among
+  # them podman-restart, which brings back containers with restart: always /
+  # unless-stopped. Published ports go through the NixOS firewall (rootless
+  # containers don't bypass it): open them in networking.firewall.allowedTCPPorts.
+  services.podman-custom.enable = true;
   users.users.iztiev.linger = true;
 
   system.stateVersion = "27.05";

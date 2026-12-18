@@ -108,13 +108,31 @@ bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
 `iztiev.dev/nixos/install.sh` redirects to the script on GitHub. If it's unreachable, use
 `https://raw.githubusercontent.com/iztiev/nixos/main/install.sh` directly.
 
-The script clones the repo and checks both disk names against the hardware. It refuses to continue if
-either is missing, if both point at the same device, or if the Windows disk has no EFI partition. It then
+The script clones the repo and asks which machine to install (`rhea`, `thea`, …). It checks the disk from
+`hosts/<machine>/disko.nix` against the hardware, or asks for it if that file still has a placeholder. For rhea
+it also checks the Windows disk, and refuses to continue if either is missing, if both point at the same
+device, or if the Windows disk has no EFI partition. It then
 asks you to type the admin age key (shown as you type, so you can check it) and **verifies that it decrypts the secrets before anything is wiped**. Type `WIPE`
-to run disko. It copies the repo and the WiFi connection into `/mnt`, creates the new system's SSH host key,
+to run disko. It uses the GitHub SSH key from the secrets for private flake inputs (thea's `glymur-firmware`),
+for this run only. It copies the repo and the WiFi connection into `/mnt`, generates
+`hardware-configuration.nix` if the machine's is still a placeholder, creates the new system's SSH host key,
 makes it a recipient in `.sops.yaml` and re-encrypts `secrets/` with the admin key, checks that the host key
 alone decrypts them, then runs `nixos-install`. The admin key is not copied to the new system.
 Continue with step 6 after rebooting.
+
+**thea (from the Omarchy live session):** the NixOS ISO can't boot thea, so install from Omarchy. It has no
+Nix, so install that first, then run the script from a new root shell; `nixos-install` and
+`nixos-generate-config` are fetched from nixpkgs automatically.
+
+```bash
+sudo -i
+sh <(curl -L https://nixos.org/nix/install) --daemon
+exit; sudo -i                          # new root shell, with nix on PATH
+bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)    # answer: thea
+```
+
+After the first boot, commit what the install changed: `.sops.yaml`, `secrets/`, and thea's `disko.nix` and
+`hardware-configuration.nix`.
 
 The manual steps below do the same thing, for when you need to intervene.
 
@@ -136,7 +154,7 @@ Both of these must exist, and point at different disks:
 | Path | Must be | Used by |
 |---|---|---|
 | `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `hosts/rhea/disko.nix` |
-| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `WIN_DISK` in `install.sh` (kept, never wiped) |
+| `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `KEEP_DISK` for rhea in `install.sh` (kept, never wiped) |
 
 If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
 NVMe numbering (`nvme0n1`/`nvme1n1`) can swap between boots, so only the by-id names are reliable.
@@ -267,7 +285,8 @@ sops updatekeys -y secrets/common.yaml                     # after changing reci
 ```
 
 **Adding a host:** add its recipient as a new `&name` key in `.sops.yaml`, add it to the rules of the files it
-should read, then `sops updatekeys` those files. `install.sh` does this itself for rhea.
+should read, then `sops updatekeys` those files. `install.sh` then replaces the key at install. thea is set up
+this way with a placeholder key until it's installed.
 
 ---
 

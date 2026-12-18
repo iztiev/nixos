@@ -98,9 +98,11 @@
       (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/users));
 
   # Every machine's SSH host key (keys/hosts/<host>.pub), so `ssh thea` trusts
-  # it without asking, and a changed host key is a real warning.
+  # it without asking, and a changed host key is a real warning. Also under
+  # its mesh name (<host>.ts.iztiev.dev, services/tailnet.nix).
   programs.ssh.knownHosts = lib.mapAttrs'
-    (name: _: lib.nameValuePair (lib.removeSuffix ".pub" name) {
+    (name: _: let host = lib.removeSuffix ".pub" name; in lib.nameValuePair host {
+      extraHostNames = [ "${host}.ts.iztiev.dev" ];
       publicKeyFile = ../../../keys/hosts + "/${name}";
     })
     (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/hosts));

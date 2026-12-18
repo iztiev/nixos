@@ -20,7 +20,7 @@ home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
 install.sh              install a workstation from a live system
 hetzner/                Hetzner servers: install.sh (install), rebuild.sh (update),
-                        xraya.sh (xraya's proxy clients)
+                        xraya.sh (xraya's proxy clients), anthea.sh (the mesh VPN)
 docs/                   guides that aren't about one machine
 ```
 
@@ -75,7 +75,7 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 | **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Podman | installed |
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless container server (Podman) | prepared, not installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
-| **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `hs.iztiev.dev` (mesh VPN control server, relay, STUN) | prepared, not installed |
+| **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN) | prepared, not installed |
 | **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
@@ -138,8 +138,8 @@ activates it. Every build records its commit: `nixos-version --configuration-rev
 
 ### Planned
 
-- **anthea:** Headscale on its own public IP (`hosts/anthea`), not behind xraya, so the mesh doesn't
-  depend on xraya. Then the machines join it as Tailscale clients.
+- **Mesh VPN:** rhea, thea, gaia and xraya join anthea's Headscale as `<host>.ts.iztiev.dev`
+  (`modules/nixos/services/tailnet.nix`; keys and members: `./hetzner/anthea.sh`).
 - **freya:** Seafile off xraya, files in a HEL1 bucket once Hetzner takes new buckets there again.
 - **Backups:** freya to the same Storage Box (anthea already backs up there, see
   [`docs/backups.md`](docs/backups.md)).

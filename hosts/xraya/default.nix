@@ -82,5 +82,14 @@
     '';
   };
 
+  # ── Mesh VPN (modules/nixos/services/tailnet.nix): xraya.ts.iztiev.dev ──
+  # A server: reaches the other servers, and iztiev's machines reach it.
+  # (Proxy clients can't reach the mesh: xray blocks geoip:private, which
+  # covers the mesh's 100.64.0.0/10 and fd7a:115c:a1e0::/48.)
+  services.tailnet = {
+    enable = true;
+    tags = [ "tag:server" ];
+  };
+
   system.stateVersion = "27.05";
 }

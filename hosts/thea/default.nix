@@ -167,5 +167,8 @@
   # here. Images must be arm64 (or multi-arch); amd64-only images won't run.
   services.podman-custom.enable = true;
 
+  # ── Mesh VPN (modules/nixos/services/tailnet.nix): thea.ts.iztiev.dev ──
+  services.tailnet.enable = true;
+
   system.stateVersion = "27.05";
 }

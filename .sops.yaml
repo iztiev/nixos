@@ -42,7 +42,7 @@ creation_rules:
           - *admin
   # One host only: secrets/hosts/<hostname>.yaml (its own SSH key id_<host>,
   # its VLESS client identity; xraya: the xray server and Seafile;
-  # anthea: Headscale's keys)
+  # anthea: Headscale's keys; every mesh member: its tailscale-auth-key)
   - path_regex: secrets/hosts/rhea\.yaml$
     key_groups:
       - age:
@@ -53,6 +53,11 @@ creation_rules:
       - age:
           - *admin
           - *thea
+  - path_regex: secrets/hosts/gaia\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *gaia
   - path_regex: secrets/hosts/xraya\.yaml$
     key_groups:
       - age:

@@ -58,7 +58,8 @@ Host xraya
 Host anthea
   HostName 2.29.213.76
   HostKeyAlias anthea
-Host rhea thea gaia xraya anthea
+# Over the mesh (services/tailnet.nix): ssh gaia.ts.iztiev.dev, from anywhere
+Host rhea thea gaia xraya anthea *.ts.iztiev.dev
   User iztiev
   IdentityFile ~/.ssh/id_%L
   IdentitiesOnly yes

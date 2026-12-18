@@ -7,5 +7,6 @@
     ./seafile-server.nix
     ./headscale-server.nix
     ./backup.nix
+    ./tailnet.nix
   ];
 }

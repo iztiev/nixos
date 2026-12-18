@@ -1,5 +1,5 @@
 # anthea: Hetzner Cloud x86 server, the control server of the fleet's mesh VPN:
-# Headscale at hs.iztiev.dev, with its own relay (DERP) and STUN
+# Headscale at tailscale.iztiev.dev, with its own relay (DERP) and STUN
 # (modules/nixos/services/headscale-server.nix). On its own public IP, not
 # behind xraya, so the mesh doesn't depend on xraya.
 # Headless and minimal (roles.minimal). Not a member of the tailnet itself.
@@ -36,7 +36,7 @@
   networking.useNetworkd = true;
   # Public: IPv4 by DHCP (2.29.213.76); IPv6 isn't offered by DHCP or router
   # advertisements, Hetzner assigns a /64 that is set statically. DNS has
-  # AAAA records for this address (hs.iztiev.dev), so it must be here.
+  # AAAA records for this address (tailscale.iztiev.dev), so it must be here.
   systemd.network.networks."10-wan" = {
     matchConfig.Name = "enp1s0";
     networkConfig.DHCP = "ipv4";
@@ -56,12 +56,12 @@
   roles.minimal.enable = true;
 
   # ── Headscale ──
-  # DNS: hs.iztiev.dev A (and AAAA) → anthea, before the first start (Let's
+  # DNS: tailscale.iztiev.dev A (and AAAA) → anthea, before the first start (Let's
   # Encrypt checks it).
   services.headscale-server = {
     enable = true;
-    domain = "hs.iztiev.dev";
-    baseDomain = "tailnet.internal";   # rhea.tailnet.internal, ...
+    domain = "tailscale.iztiev.dev";
+    baseDomain = "ts.iztiev.dev";   # rhea.ts.iztiev.dev, ...
     users = [ "iztiev" ];
     backup = true;   # database: nightly to the Storage Box, restored on reinstall
 

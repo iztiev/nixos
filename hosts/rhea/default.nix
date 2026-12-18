@@ -74,6 +74,9 @@
     useNvidiaGpu = true;
   };
 
+  # ── Mesh VPN (modules/nixos/services/tailnet.nix): rhea.ts.iztiev.dev ──
+  services.tailnet.enable = true;
+
   # ── Steam ──
   services.steam.enable = true;
   services.steam.protonGE = true;

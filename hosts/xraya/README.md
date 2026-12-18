@@ -5,9 +5,9 @@ connect through, with Seafile as the website it hides behind. It took over
 anthea's role with the same identity (REALITY key, client UUIDs, domain), so
 clients didn't change.
 
-The machine has no copy of this repo: it is built on a workstation and pushed
-to it. Everything below is run **from `~/nixos` on rhea or thea**, unless it
-says "on xraya".
+The machine has no copy of this repo: a workstation evaluates the config and
+xraya builds and activates it. Everything below is run **from `~/nixos` on
+rhea or thea** (the same on both, x86 or ARM), unless it says "on xraya".
 
 ---
 
@@ -108,8 +108,8 @@ git commit ...                 # deploy refuses uncommitted changes
 git push
 ```
 
-It builds the system on this machine, copies it to xraya over SSH and
-activates it there; only changed services restart. The prompt reads
+It evaluates the config here, builds it on xraya (packages come from
+cache.nixos.org there) and activates it; only changed services restart. The prompt reads
 `[sudo] password for xraya:`: that is the host name, the password is
 iztiev's. `deploy --dirty` deploys uncommitted changes in an emergency.
 
@@ -188,7 +188,8 @@ Hetzner's own systems. So:
    ./deploy-new.sh xraya root@5.222.78.97 -i ~/.ssh/id_hetzner
    ```
    It asks for `id_hetzner`'s passphrase once, then `WIPE`. It makes a new
-   host key, adds it to `.sops.yaml` and re-encrypts the secrets.
+   host key, adds it to `.sops.yaml` and re-encrypts the secrets. The system
+   is built on the server, in the installer.
 4. Commit and push what it changed (`.sops.yaml`, `keys/hosts/xraya.pub`,
    `secrets/`, `hardware-configuration.nix`), then `rebuild` rhea and thea so
    they trust the new host key.

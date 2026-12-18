@@ -2,8 +2,9 @@
 # Install one of this flake's machines (hosts/<name>) on a remote computer over
 # SSH, from this repo on a workstation: servers (gaia, Hetzner) that already run
 # some Linux reachable as root. nixos-anywhere kexecs the target into a NixOS
-# installer in RAM, partitions it with hosts/<name>/disko.nix, builds the system
-# here and copies it over. For a machine you sit at, install.sh does the same
+# installer in RAM, partitions it with hosts/<name>/disko.nix, and builds the
+# system there, on the target (so this works the same from any workstation,
+# x86 or ARM, and packages download from cache.nixos.org at the target's speed). For a machine you sit at, install.sh does the same
 # from a live USB.
 #
 #   ./deploy-new.sh <host> root@<address> [extra nixos-anywhere options]
@@ -131,14 +132,15 @@ git add -N "keys/hosts/$HOST.pub"
 green "Host key OK: $RECIPIENT (decrypts ${CHECK_FILES[*]})"
 
 # ── 2.-3. Install ────────────────────────────────────────────────────────────
-ARGS=(--flake ".#$HOST" --target-host "$TARGET" --extra-files "$TMP/extra")
+# --build-on remote: evaluated here, built on the target (see the top)
+ARGS=(--flake ".#$HOST" --target-host "$TARGET" --extra-files "$TMP/extra" --build-on remote)
 HW="hosts/$HOST/hardware-configuration.nix"
 if grep -q PLACEHOLDER "$HW"; then
   # Generated on the target in the installer, filesystems left out (disko)
   ARGS+=(--generate-hardware-config nixos-generate-config "$HW")
 fi
 
-# The host's extra binary caches, for the build here
+# The host's extra binary caches, for the build on the target
 SUBST=$("${NIX[@]}" eval --raw ".#nixosConfigurations.$HOST.config.nix.settings" \
   --apply 's: builtins.concatStringsSep " " (s.extra-substituters or [ ])')
 KEYS=$("${NIX[@]}" eval --raw ".#nixosConfigurations.$HOST.config.nix.settings" \

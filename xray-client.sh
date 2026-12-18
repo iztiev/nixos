@@ -113,9 +113,12 @@ case "${1:-}" in
        && [ -n "$(git log --oneline "$upstream..HEAD")" ]; then
       red "Note: commits not pushed to $upstream yet; push after deploying."
     fi
-    # Built here, copied to xraya and activated there with sudo (iztiev's
-    # password: root can't log in over SSH)
-    nixos-rebuild switch --flake ".#$SERVER" --target-host "$SERVER" --sudo --ask-sudo-password
+    # Evaluated here, built on xraya itself (--build-host), so this works the
+    # same from any workstation, x86 or ARM, and packages come from
+    # cache.nixos.org at the datacenter's speed. Activated there with sudo
+    # (iztiev's password: root can't log in over SSH).
+    nixos-rebuild switch --flake ".#$SERVER" --build-host "$SERVER" --target-host "$SERVER" \
+      --sudo --ask-sudo-password
     ;;
 
   *)

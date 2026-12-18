@@ -10,7 +10,7 @@ keys:
   # Placeholder until thea is installed: a throwaway key whose private half
   # was discarded, so nothing can decrypt with it. install.sh replaces it with
   # thea's real host key and re-encrypts.
-  - &thea age1x2ypmfg45uzps350nmfeadv57p5jfjxeeqr3qh6lu5g7qamdnaesrmq08j
+  - &thea age1pk6lm2w2hya56dyvmz3vjpuakh0exlv3nztwrchdewc97az2ruksdm9nxu
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:

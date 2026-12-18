@@ -5,20 +5,15 @@ let
   # would otherwise pick its own (probably 200%). A second screen comes later.
   #
   # COSMIC only applies a saved layout whose monitors match exactly: connector,
-  # make and model as cosmic-comp reads them, and the mode. Until `panel` holds
-  # the real values this module does nothing, so it can't overwrite a scale set
-  # by hand. To fill it in, on thea after the first login:
-  #   1. COSMIC Settings → Displays: set 125%
-  #   2. cat ~/.local/state/cosmic-comp/outputs.ron
-  #   3. copy connector, make, model and mode (size and refresh) from there
-  panel = null;
-  # panel = {
-  #   connector = "eDP-1";
-  #   make = "…";
-  #   model = "…";
-  #   width = 2880; height = 1800;
-  #   refresh = 120000;   # millihertz, as in outputs.ron: Some(120000)
-  # };
+  # make and model as cosmic-comp reads them (the model really ends in a space),
+  # and the mode. Values from ~/.local/state/cosmic-comp/outputs.ron on thea.
+  panel = {
+    connector = "eDP-1";
+    make = "Samsung Display Corp.";
+    model = "ATNA60HR07-0 ";
+    width = 2880; height = 1800;
+    refresh = 120000;   # millihertz, as in outputs.ron: Some(120000)
+  };
 
   outputsRon = p: pkgs.writeText "cosmic-outputs.ron" ''
     (
@@ -41,7 +36,7 @@ let
   '';
 in
 
-lib.mkIf (osConfig.services.cosmic.enable && panel != null) {
+lib.mkIf (osConfig.services.cosmic.enable ) {
   # As on rhea: a regular file (Settings can still save changes), rewritten at
   # every activation, including at boot before login.
   home.activation.cosmicOutputs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

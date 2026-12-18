@@ -45,11 +45,15 @@ Host localhost
 # Our machines, by name (the router's DNS resolves them). %L is this machine's
 # hostname: each logs in with its own key, id_rhea or id_thea (keys/users/).
 # gaia and xraya (servers) only accept these keys; they have none of their own.
+# HostKeyAlias: check their host keys under these names, as listed in
+# keys/hosts/ (programs.ssh.knownHosts), not under the IP address.
 Host gaia
   HostName 192.168.100.100
-# xraya: Hetzner Cloud; set its public IP once the server exists
+  HostKeyAlias gaia
+# xraya: Hetzner Cloud
 Host xraya
   HostName 5.222.78.97
+  HostKeyAlias xraya
 Host rhea thea gaia xraya
   User iztiev
   IdentityFile ~/.ssh/id_%L

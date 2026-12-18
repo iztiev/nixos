@@ -44,10 +44,13 @@ Host localhost
   IdentityFile ~/.ssh/id_iztiev
 # Our machines, by name (the router's DNS resolves them). %L is this machine's
 # hostname: each logs in with its own key, id_rhea or id_thea (keys/users/).
-# gaia (server) only accepts these keys; it has none of its own.
+# gaia and xraya (servers) only accept these keys; they have none of their own.
 Host gaia
   HostName 192.168.100.100
-Host rhea thea gaia
+# xraya: Hetzner Cloud; set its public IP once the server exists
+Host xraya
+  HostName XRAYA_IP
+Host rhea thea gaia xraya
   User iztiev
   IdentityFile ~/.ssh/id_%L
   IdentitiesOnly yes

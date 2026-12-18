@@ -6,6 +6,9 @@
   nixpkgs.config.allowUnfree = true;
   nixpkgs.overlays = [ (import ../../../overlays/default.nix { inherit inputs; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  # wheel (iztiev) may pass extra binary caches to builds, e.g. deploy-new.sh
+  # with a host's own caches. No new power: wheel can sudo anyway.
+  nix.settings.trusted-users = [ "root" "@wheel" ];
 
   # numtide's binary cache: prebuilt llm-agents packages (flake.nix), so
   # e.g. ccusage isn't compiled locally. Key from their README.

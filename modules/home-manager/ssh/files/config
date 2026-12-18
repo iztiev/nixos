@@ -49,7 +49,7 @@ Host gaia
   HostName 192.168.100.100
 # xraya: Hetzner Cloud; set its public IP once the server exists
 Host xraya
-  HostName XRAYA_IP
+  HostName 5.222.78.97
 Host rhea thea gaia xraya
   User iztiev
   IdentityFile ~/.ssh/id_%L

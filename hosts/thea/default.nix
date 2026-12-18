@@ -1,14 +1,9 @@
 # thea: ASUS Zenbook A16 (UX3607OA), Snapdragon X2 Elite Extreme, aarch64.
 # NixOS only: Windows is removed (1 TB is too little to split usefully).
 #
-# SKELETON: not installed yet. Before installing, from the Omarchy live session:
-#   - save `lsmod` and /proc/cmdline (the ASUS firmware is already in the
-#     private glymur-firmware repo)
-#   - set the disk in disko.nix, replace hardware-configuration.nix
-#   - compare /proc/cmdline with boot.kernelParams below
-#   - sops: thea's host key into .sops.yaml (see the thea rule there), then
-#     `sops updatekeys` on common, workstation and hosts/thea. Its VLESS
-#     identity is already in secrets/hosts/thea.yaml.
+# Not installed yet. install.sh generates hardware-configuration.nix and puts
+# thea's host key into .sops.yaml. Boot parameters and initrd modules below come
+# from the Omarchy 4.6.1 live session on this machine (2026-12-18).
 { config, pkgs, lib, inputs, ... }:
 {
   imports = [
@@ -46,9 +41,40 @@
   # devicetree line systemd-boot uses isn't signature-checked anyway.
   # (boot.secure-boot.enable is off by default.)
 
-  # Starting point from X1-era Snapdragon laptops. Compare with Omarchy's
-  # /proc/cmdline on this machine before trusting them.
-  # boot.kernelParams = [ "clk_ignore_unused" "pd_ignore_unused" "systemd.tpm2_wait=0" ];
+  # From Omarchy's /proc/cmdline on this machine:
+  #   clk_ignore_unused, pd_ignore_unused: keep clocks and power domains the
+  #     firmware left on (the display and USB need them until their drivers load)
+  #   arm64.nopauth: no pointer authentication; Omarchy turns it off on X2
+  #   systemd.tpm2_wait=0: don't wait for a TPM at boot
+  # Not taken: modprobe.blacklist=qcom_q6v5_pas and omarchy.qcom_early (Omarchy
+  # delays the DSPs until it has copied their firmware from Windows; here the
+  # firmware is in the system from the start), and acpi=nospcr, iommu.passthrough=0
+  # (ACPI isn't used with the device tree; 0 is the default).
+  boot.kernelParams = [
+    "clk_ignore_unused"
+    "pd_ignore_unused"
+    "arm64.nopauth"
+    "systemd.tpm2_wait=0"
+  ];
+
+  # The NVMe drive sits behind a PCIe PHY that is a module in this kernel, so
+  # the initrd needs it to find the root disk; nixos-generate-config doesn't
+  # detect it. The M.2 power sequencing drivers were loaded in Omarchy too.
+  # The keyboard is on I2C: there for the emergency shell.
+  boot.initrd.availableKernelModules = [
+    "nvme"
+    "phy_qcom_qmp_pcie"
+    "pci_pwrctrl_pwrseq"
+    "pwrseq_pcie_m2"
+    "i2c_qcom_geni"
+    "i2c_hid_of"
+    "hid_asus"
+  ];
+
+  # Not in the mainline kernel (7.3.9), but in Omarchy's: lpasscc_glymur (audio
+  # clocks), asus_glymur_ec (ASUS embedded controller), hm1092 and
+  # phy_qcom_mipi_csi2 (webcam). Expect no audio and no webcam for now; audio
+  # didn't work in Omarchy either ("Dummy" output).
 
   # ── Firmware ──
   # linux-firmware has the generic Glymur blobs. The ASUS-signed ADSP and CDSP

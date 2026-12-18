@@ -9,9 +9,8 @@
 {
   disko.devices.disk.main = {
     type = "disk";
-    # PLACEHOLDER: set from `ls -l /dev/disk/by-id/` on thea (the nvme-… entry
-    # without -part, not the nvme-eui.… alias of the same disk).
-    device = "/dev/disk/by-id/nvme-THEA-PLACEHOLDER";
+    # thea's 1 TB Samsung SSD (MZVL81T0HFLB), from the Omarchy live session.
+    device = "/dev/disk/by-id/nvme-SAMSUNG_MZVL81T0HFLB-00BTW_S7X7NF0L124887";
     content = {
       type = "gpt";
       partitions = {

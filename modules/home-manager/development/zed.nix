@@ -32,10 +32,10 @@
         icon_theme = "Catppuccin Mocha";
 
         buffer_font_family = "Izosevka";
-        buffer_font_size = 18;
+        buffer_font_size = 20;
         terminal = {
           font_family = "Izosevka";
-          font_size = 18;
+          font_size = 20;
         };
         telemetry = {
           diagnostics = false;

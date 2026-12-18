@@ -7,9 +7,6 @@ keys:
   #   ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub
   # install.sh rewrites a host's line when a reinstall creates a new host key.
   - &rhea age1a6wdrchf6djfmfqrpdhfl9hprczcj8vlln4spvmu6lamqddu2fcsjhdj0e
-  # Placeholder until thea is installed: a throwaway key whose private half
-  # was discarded, so nothing can decrypt with it. install.sh replaces it with
-  # thea's real host key and re-encrypts.
   - &thea age1pk6lm2w2hya56dyvmz3vjpuakh0exlv3nztwrchdewc97az2ruksdm9nxu
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
@@ -28,7 +25,8 @@ creation_rules:
           - *admin
           - *rhea
           - *thea
-  # One host only: secrets/hosts/<hostname>.yaml (e.g. its VLESS client identity)
+  # One host only: secrets/hosts/<hostname>.yaml (its own SSH key id_<host>,
+  # its VLESS client identity)
   - path_regex: secrets/hosts/rhea\.yaml$
     key_groups:
       - age:

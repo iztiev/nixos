@@ -69,10 +69,20 @@
       PermitRootLogin = "no";
     };
   };
-  users.users.iztiev.openssh.authorizedKeys.keys = [
-    # Replace with the public key of each machine you connect FROM:
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG/GmkPGMDAeqQngxfc0VHFSoicM5wjX50MUJ1FC+10M thea"
-  ];
+  # Every machine's own login key (keys/users/<host>.pub; the private half is
+  # in secrets/hosts/<host>.yaml, see sops.nix), so the machines reach each other.
+  # Servers like gaia get no key there: they shouldn't log into workstations.
+  users.users.iztiev.openssh.authorizedKeys.keyFiles =
+    lib.mapAttrsToList (name: _: ../../../keys/users + "/${name}")
+      (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/users));
+
+  # Every machine's SSH host key (keys/hosts/<host>.pub), so `ssh thea` trusts
+  # it without asking, and a changed host key is a real warning.
+  programs.ssh.knownHosts = lib.mapAttrs'
+    (name: _: lib.nameValuePair (lib.removeSuffix ".pub" name) {
+      publicKeyFile = ../../../keys/hosts + "/${name}";
+    })
+    (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/hosts));
 
   # ── System Packages ──
   environment.systemPackages = with pkgs; [

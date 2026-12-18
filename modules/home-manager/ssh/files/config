@@ -47,5 +47,11 @@ Host macbook
   User iztiev
   IdentityFile ~/.ssh/id_iztiev
   IdentitiesOnly yes
+# Our machines, by name (the router's DNS resolves them). %L is this machine's
+# hostname: each logs in with its own key, id_rhea or id_thea (keys/users/).
+Host rhea thea
+  User iztiev
+  IdentityFile ~/.ssh/id_%L
+  IdentitiesOnly yes
 Host *
   ServerAliveInterval 100

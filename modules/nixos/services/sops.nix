@@ -9,7 +9,8 @@
     #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
     #                             private keys (+ the git/netrc/npm/pip files
     #                             built from them), VLESS server, WiFi
-    #   secrets/hosts/<host>.yaml one machine: its VLESS client identity (xray.nix)
+    #   secrets/hosts/<host>.yaml one machine: its SSH key id_<host> (below),
+    #                             its VLESS client identity (xray.nix)
     # The personal part follows this option, and so do Home Manager's
     # secrets-links.nix and git include.
     options.secrets.personal.enable =
@@ -50,6 +51,19 @@
             sops
         ];
       }
+
+      # This machine's own SSH login key, id_<host>, from secrets/hosts/<host>.yaml
+      # (only this host and the admin key decrypt it), so it survives reinstalls.
+      # Its public half is keys/users/<host>.pub, authorized on every machine
+      # (roles/common.nix). Home Manager links it to ~/.ssh (ssh/default.nix).
+      (let host = config.networking.hostName; in
+      lib.mkIf (builtins.pathExists (../../../keys/users + "/${host}.pub")) {
+        sops.secrets."id_${host}" = {
+            sopsFile = ../../../secrets/hosts + "/${host}.yaml";
+            owner = "iztiev";
+            mode = "0400";
+        };
+      })
 
       (lib.mkIf config.secrets.personal.enable {
         sops = {

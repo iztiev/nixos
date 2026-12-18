@@ -1,10 +1,25 @@
-{ config, ... }:
+{ config, lib, osConfig, ... }:
+let
+  host = osConfig.networking.hostName;
+  hasHostKey = osConfig.sops.secrets ? "id_${host}";
+in
 {
   # ── SSH ──
   # Directly manage SSH config file to ensure it's always created
   home.file.".ssh/config" = {
     source = ./files/config;
     force = true;
+  };
+
+  # ── This machine's own key ──
+  # id_<host>: private half from sops (modules/nixos/services/sops.nix), public
+  # half from keys/users/<host>.pub. Used for the other machines (files/config).
+  home.file.".ssh/id_${host}" = lib.mkIf hasHostKey {
+    source = config.lib.file.mkOutOfStoreSymlink osConfig.sops.secrets."id_${host}".path;
+    force = true;
+  };
+  home.file.".ssh/id_${host}.pub" = lib.mkIf hasHostKey {
+    source = ../../../keys/users + "/${host}.pub";
   };
 
   # ── Disable SSH Agent ──

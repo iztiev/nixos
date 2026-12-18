@@ -33,6 +33,13 @@
 
         nix flake update --flake "$repo" "$@"
 
+        # nixpkgs-llm-agents back onto llm-agents' own nixpkgs revision
+        # (flake.nix): only builds made with it are in numtide's cache.
+        agents=$(${pkgs.jq}/bin/jq -r '.nodes["llm-agents"].locked | "github:\(.owner)/\(.repo)/\(.rev)"' flake.lock)
+        rev=$(nix flake metadata --json "$agents" \
+          | ${pkgs.jq}/bin/jq -r '.locks.nodes[.locks.nodes.root.inputs.nixpkgs].locked.rev')
+        nix flake lock "$repo" --override-input nixpkgs-llm-agents "github:NixOS/nixpkgs/$rev"
+
         # Rebuild unless this exact lock was already built here: covers locks
         # changed by the pull, by the update, or left by a failed earlier run.
         lock=$(git hash-object flake.lock)

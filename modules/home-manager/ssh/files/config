@@ -42,14 +42,12 @@ Host 91.99.155.159 # (liquidland) Static websites for Dilcher GmbH
   IdentityFile ~/.ssh/id_dilcher
 Host localhost
   IdentityFile ~/.ssh/id_iztiev
-Host macbook
-  HostName 192.168.100.100
-  User iztiev
-  IdentityFile ~/.ssh/id_iztiev
-  IdentitiesOnly yes
 # Our machines, by name (the router's DNS resolves them). %L is this machine's
 # hostname: each logs in with its own key, id_rhea or id_thea (keys/users/).
-Host rhea thea
+# gaia (server) only accepts these keys; it has none of its own.
+Host gaia
+  HostName 192.168.100.100
+Host rhea thea gaia
   User iztiev
   IdentityFile ~/.ssh/id_%L
   IdentitiesOnly yes

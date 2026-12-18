@@ -121,6 +121,14 @@ green "Installing: $HOST"
 HOST_DIR="$SRC/hosts/$HOST"
 [ -f "$HOST_DIR/disko.nix" ] || die "hosts/$HOST has no disko.nix"
 
+# gaia's T2 kernel comes prebuilt from the t2linux cache (hosts/gaia)
+if [ "$HOST" = gaia ]; then
+  CACHE_OPTS=(
+    --option extra-substituters "https://cache.numtide.com https://cache.soopy.moe"
+    --option extra-trusted-public-keys "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= cache.soopy.moe-1:0RZVsQeR+GOh0VQI9rvnHz55nVXkFardDqfm4+afjPo="
+  )
+fi
+
 # Disks to never wipe, per machine. rhea: Windows lives on its own disk
 # (Samsung SSD 980 1TB), booted from the firmware boot menu.
 case "$HOST" in

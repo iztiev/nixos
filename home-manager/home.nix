@@ -29,6 +29,7 @@
   # ── User Packages ──
   # Filtered by platform: x86-only apps (Slack, Discord, ...) are skipped on
   # ARM machines instead of failing the whole build.
+  # GUI apps only on workstations (roles.desktop), not on servers like gaia.
   home.packages = lib.filter (lib.meta.availableOn pkgs.stdenv.hostPlatform) (with pkgs; [
     # Utilities
     htop
@@ -37,6 +38,10 @@
     unzip
     jq
 
+    # networking
+    traceroute
+    dnsutils
+  ] ++ lib.optionals osConfig.roles.desktop.enable [
     # Internet (Chromium: modules/home-manager/chromium)
     qbittorrent
     postman
@@ -46,10 +51,6 @@
     telegram-desktop
     discord
     filezilla
-
-    # networking
-    traceroute
-    dnsutils
 
     # Ofiice
     # Qt build pulls in KDE Frameworks integration: only with KDE

@@ -10,7 +10,7 @@
   development.go.enable = true;
   development.python.enable = true;
   development.web.enable = true;
-  development.zed.enable = true;
+  development.zed.enable = osConfig.roles.desktop.enable;   # GUI editor
 
   home.packages = with pkgs; [
     gh

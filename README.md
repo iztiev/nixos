@@ -19,8 +19,8 @@ modules/home-manager/   shared Home Manager modules
 home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
 install.sh              install a workstation from a live system
-deploy-hetzner.sh       install a Hetzner server
-xraya.sh                xraya: its tools and deploys
+hetzner/                Hetzner servers: install.sh (install), rebuild.sh (update),
+                        xraya.sh (xraya's proxy clients)
 docs/                   guides that aren't about one machine
 ```
 
@@ -128,8 +128,9 @@ with its own key (`keys/users/`), and host keys are pinned (`keys/hosts/`).
 |---|---|
 | A workstation, on itself | `rebuild` (alias for `nixos-rebuild switch --flake ~/nixos --sudo`) |
 | A workstation, fresh install | `install.sh` from a live USB, see the host's guide (`hosts/<name>/README.md`) |
-| A Hetzner server, install or update | `./deploy-hetzner.sh <host>`, `nixos-rebuild --target-host` (see [`docs/hetzner-servers.md`](docs/hetzner-servers.md)) |
-| xraya | `./xraya.sh deploy` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
+| A Hetzner server, install | `./hetzner/install.sh <host>` (see [`docs/hetzner-servers.md`](docs/hetzner-servers.md)) |
+| A Hetzner server, update | `./hetzner/rebuild.sh <host>` |
+| xraya's proxy clients | `./hetzner/xraya.sh add/remove` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
 
 Servers hold no copy of this repo: a workstation evaluates the config and the server builds and
 activates it. Every build records its commit: `nixos-version --configuration-revision`.

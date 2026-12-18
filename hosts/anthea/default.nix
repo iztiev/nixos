@@ -6,9 +6,9 @@
 #
 # Install (wipes the disk; from a workstation, anthea booted into Hetzner's
 # Rescue or Ubuntu with the id_hetzner key; see docs/hetzner-servers.md):
-#   ./deploy-hetzner.sh anthea
+#   ./hetzner/install.sh anthea
 # Rebuild from a workstation:
-#   nixos-rebuild switch --flake .#anthea --build-host anthea --target-host anthea --sudo --ask-sudo-password
+#   ./hetzner/rebuild.sh anthea
 { config, ... }:
 {
   imports = [

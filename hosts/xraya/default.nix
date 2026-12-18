@@ -5,9 +5,9 @@
 #
 # Install (wipes the disk; from a workstation, xraya booted into Hetzner's
 # Rescue or Ubuntu with the id_hetzner key; see README.md):
-#   ./deploy-hetzner.sh xraya
+#   ./hetzner/install.sh xraya
 # Afterwards, rebuild from a workstation:
-#   ./xraya.sh deploy
+#   ./hetzner/rebuild.sh xraya   (proxy clients: ./hetzner/xraya.sh)
 { ... }:
 {
   imports = [

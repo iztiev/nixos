@@ -33,8 +33,8 @@ the server builds its own system). They keep no copy of this repo and allow no r
 ## Installing or reinstalling
 
 ```bash
-./deploy-hetzner.sh <name>               # wipes the disk and installs
-./deploy-hetzner.sh --kexec-only <name>  # only boots the installer and shows the disks
+./hetzner/install.sh <name>               # wipes the disk and installs
+./hetzner/install.sh --kexec-only <name>  # only boots the installer and shows the disks
 ```
 
 The server must run a Hetzner system that lets root in with `id_hetzner`: a fresh server, **Rescue**
@@ -52,10 +52,11 @@ builds and installs on the server.
 ## Updating a server
 
 ```bash
-nixos-rebuild switch --flake .#<name> --build-host <name> --target-host <name> --sudo --ask-sudo-password
+./hetzner/rebuild.sh <name>                 # build on the server and switch
+./hetzner/rebuild.sh <name> --dirty         # with uncommitted changes (emergencies)
+./hetzner/rebuild.sh <name> boot            # or test, dry-activate; more options go to nixos-rebuild
 ```
 
 The config is evaluated here and built on the server; the prompt `[sudo] password for <name>` wants
-iztiev's password. Commit before deploying: the build records the commit, and
-`ssh <name> nixos-version --configuration-revision` shows which one runs. xraya has a script for
-this: [`hosts/xraya/README.md`](../hosts/xraya/README.md).
+iztiev's password. It refuses uncommitted changes: the build records the commit, and
+`ssh <name> nixos-version --configuration-revision` shows which one runs.

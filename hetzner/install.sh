@@ -2,9 +2,9 @@
 # Install one of this flake's Hetzner servers (hosts/<name>) from scratch, from
 # this repo on any workstation (x86 or ARM: the same everywhere).
 #
-#   ./deploy-hetzner.sh <host> [extra nixos-anywhere options]
-#   ./deploy-hetzner.sh --new-host-key <host>   reinstall with a new host key
-#   ./deploy-hetzner.sh --kexec-only <host>     look at the disks, write nothing
+#   ./hetzner/install.sh <host> [extra nixos-anywhere options]
+#   ./hetzner/install.sh --new-host-key <host>   reinstall with a new host key
+#   ./hetzner/install.sh --kexec-only <host>     look at the disks, write nothing
 #
 # The server must first run a Hetzner system that lets root in with
 # ~/.ssh/id_hetzner: Rescue, or a Rebuild with Ubuntu, in the Hetzner Console
@@ -49,7 +49,7 @@
 # parts.
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 NIX=(nix --extra-experimental-features "nix-command flakes")
 ANYWHERE=("${NIX[@]}" run github:nix-community/nixos-anywhere --)
 KEY=$HOME/.ssh/id_hetzner

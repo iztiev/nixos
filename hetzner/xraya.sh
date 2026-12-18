@@ -2,12 +2,10 @@
 # Manage the clients of the xray VLESS/REALITY server on xraya
 # (modules/nixos/services/xray-server.nix), from this repo on a workstation.
 #
-#   ./xraya.sh list                   client names
-#   ./xraya.sh add <name>             new client: commit, deploy, push, share link
-#   ./xraya.sh remove <name>          revoke a client: commit, deploy, push
-#   ./xraya.sh link <name> [--qr]     share link (vless://...), or a QR code
-#   ./xraya.sh deploy                 rebuild xraya to apply the changes
-#   ./xraya.sh deploy --dirty         the same with uncommitted changes (emergencies)
+#   ./hetzner/xraya.sh list                   client names
+#   ./hetzner/xraya.sh add <name>             new client: commit, deploy, push, share link
+#   ./hetzner/xraya.sh remove <name>          revoke a client: commit, deploy, push
+#   ./hetzner/xraya.sh link <name> [--qr]     share link (vless://...), or a QR code
 #
 # A client's name is lowercase letters, digits and '-' (e.g. pixel, mom-phone).
 # Its UUID and shortId go into secrets/hosts/xraya.yaml (sops, admin key),
@@ -15,15 +13,14 @@
 # two files, deploy (one sudo password prompt) and push, so they need a clean
 # working tree to start from.
 #
-# deploy refuses uncommitted changes, so xraya only ever runs a commit
-# (`nixos-version --configuration-revision` there shows which one).
+# Other changes to xraya are deployed with ./hetzner/rebuild.sh xraya.
 #
 # For a NixOS workstation as client (services.xray-custom, xray.nix), put the
 # printed values into secrets/hosts/<host>.yaml: vless-id, vless-short-id,
 # vless-public-key, vless-email.
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 SERVER=xraya
 SECRETS=secrets/hosts/$SERVER.yaml
 LIST=hosts/$SERVER/xray-clients.nix
@@ -53,13 +50,9 @@ require_clean() {
   fi
 }
 
+# Build on xraya and switch
 deploy() {
-  # Evaluated here, built on xraya itself (--build-host), so this works the
-  # same from any workstation, x86 or ARM, and packages come from
-  # cache.nixos.org at the datacenter's speed. Activated there with sudo
-  # (iztiev's password: root can't log in over SSH).
-  nixos-rebuild switch --flake ".#$SERVER" --build-host "$SERVER" --target-host "$SERVER" \
-    --sudo --ask-sudo-password
+  hetzner/rebuild.sh "$SERVER"
 }
 
 # commit_deploy_push <message>: commit the two client files, deploy, push
@@ -69,7 +62,7 @@ commit_deploy_push() {
   green "Committed: $1"
   if ! deploy; then
     red "The deploy failed; the commit is made but not pushed."
-    die "fix it, then: $0 deploy && git push"
+    die "fix it, then: hetzner/rebuild.sh $SERVER && git push"
   fi
   git push -q || die "deployed, but the push failed: push it yourself (git push)"
   green "Deployed and pushed."
@@ -129,26 +122,6 @@ case "${1:-}" in
     else
       link "$name"
     fi
-    ;;
-
-  deploy)
-    # Only committed states: the build is stamped with the commit
-    # (flake.nix: system.configurationRevision), so xraya always runs
-    # something that is in git. Untracked files don't count: a flake ignores them.
-    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-      if [ "${2:-}" = --dirty ]; then
-        red "Deploying uncommitted changes: xraya will report <commit>-dirty."
-      else
-        git status --short --untracked-files=no >&2
-        die "uncommitted changes (above): commit them first, or use '$0 deploy --dirty'"
-      fi
-    fi
-    # Not fatal, but the commit should reach GitHub too
-    if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) \
-       && [ -n "$(git log --oneline "$upstream..HEAD")" ]; then
-      red "Note: commits not pushed to $upstream yet; push after deploying."
-    fi
-    deploy
     ;;
 
   *)

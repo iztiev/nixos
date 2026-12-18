@@ -70,6 +70,23 @@
     SUBSYSTEM=="power_supply", KERNEL=="ucsi-source-psy-*|qcom-battmgr-ac", RUN+="${pkgs.systemd}/bin/systemctl start --no-block power-profile-auto.service"
   '';
 
+  # Profile switches leave screen and keyboard brightness alone. Unpatched,
+  # system76-power sets them on every switch after boot (Power Saver: keyboard
+  # backlight off; Balanced: at least 40% screen, 50% keyboard), also when
+  # switching in the battery applet. Rebuilt from source on thea (a few minutes,
+  # only when nixpkgs updates system76-power).
+  nixpkgs.overlays = [
+    (final: prev: {
+      system76-power = prev.system76-power.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace src/daemon/mod.rs \
+            --replace-fail "func(&mut self.profile_errors, self.initial_set);" \
+                           "func(&mut self.profile_errors, false);"
+        '';
+      });
+    })
+  ];
+
   # Power profile by power source: Balanced on the charger (schedutil, full
   # clock range), Power Saver on battery (conservative, at most 50% of the top
   # clock). Set at boot and whenever a charger is plugged in or out; a profile
@@ -87,7 +104,8 @@
         [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=balanced
       done
       s76=${pkgs.system76-power}/bin/system76-power
-      # Only on a change: every switch also raises dim backlights.
+      # Only on a change (system76-power ignores a same-profile request
+      # anyway).
       now=$($s76 profile | ${pkgs.gnused}/bin/sed -n 's/^Power Profile: //p')
       if [ "''${now,,}" != "$want" ]; then
         echo "switching to $want"

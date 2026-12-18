@@ -114,16 +114,19 @@
           }
 
           home-manager.nixosModules.home-manager
-          {
+          ({ config, lib, ... }: {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
             home-manager.extraSpecialArgs = { inherit inputs; };
-            home-manager.users.iztiev = import ./home-manager/home.nix;
+            # Not on minimal servers (roles/minimal.nix)
+            home-manager.users = lib.mkIf (!config.roles.minimal.enable) {
+              iztiev = import ./home-manager/home.nix;
+            };
             home-manager.sharedModules = [
               plasma-manager.homeModules.plasma-manager
               inputs.cosmic-manager.homeManagerModules.cosmic-manager
             ];
-          }
+          })
         ];
       };
     in {

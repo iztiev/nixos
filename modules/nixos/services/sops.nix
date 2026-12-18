@@ -46,10 +46,11 @@
             };
         };
 
-        environment.systemPackages = with pkgs; [
+        # Editing tools; minimal servers only decrypt (sops-install-secrets)
+        environment.systemPackages = lib.mkIf (!config.roles.minimal.enable) (with pkgs; [
             age
             sops
-        ];
+        ]);
       }
 
       # This machine's own SSH login key, id_<host>, from secrets/hosts/<host>.yaml

@@ -1,6 +1,6 @@
 # xraya: Hetzner Cloud x86 server, takes over anthea's role: the xray
 # VLESS/REALITY proxy on 443, with Seafile (behind Caddy) as its cover site.
-# Headless: no roles.desktop.
+# Headless and minimal (roles.minimal): no roles.desktop.
 #
 # Install (wipes the disk; from a workstation, xraya booted into any Linux
 # reachable as root, e.g. Hetzner's rescue system):
@@ -38,6 +38,9 @@
     networkConfig.DHCP = "ipv4";
     linkConfig.RequiredForOnline = "routable";
   };
+
+  # Only what the services need: no Home Manager, dev tools, docs, fonts
+  roles.minimal.enable = true;
 
   # ── Services ──
   services.xray-server = {

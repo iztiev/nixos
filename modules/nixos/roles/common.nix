@@ -90,9 +90,10 @@
   # ── System Packages ──
   environment.systemPackages = with pkgs; [
     vim
+    curl
+  ] ++ lib.optionals (!config.roles.minimal.enable) [
     git
     wget
-    curl
     gnumake
     openssl
   ];

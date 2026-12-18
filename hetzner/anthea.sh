@@ -4,21 +4,22 @@
 # workstation.
 #
 #   ./hetzner/anthea.sh nodes            machines in the mesh: IPs, online, tags
-#   ./hetzner/anthea.sh key <host>       a key for <host> to join (once per
-#                                        machine; replaces and revokes its old one)
+#   ./hetzner/anthea.sh key <host>       <host>'s keys to join (once per machine;
+#                                        again only to replace its pre-auth key)
 #   ./hetzner/anthea.sh remove <host>    take <host> out of the mesh (asks first)
 #
-# key: a reusable pre-auth key, valid 50 years, made on anthea and stored
-# straight into secrets/hosts/<host>.yaml (tailscale-auth-key), never shown.
-# Reusable: a reinstalled machine joins again by itself with it. Its tags
-# come from the host's services.tailnet.tags (tag:server for servers; none:
-# user iztiev). The host's previous key, if any, is revoked. A machine that
-# is registered already is removed first, after asking: its name would
-# otherwise be taken, and the new one would become <host>-xxxxx. Then commit
-# and rebuild (or install) <host>: it joins as <host>.ts.iztiev.dev.
-#
-# Reinstalling a machine that has its key already: `remove <host>` first, for
-# the same reason (the reinstalled machine then takes its name again).
+# key: stores <host>'s two keys in secrets/hosts/<host>.yaml, never shown:
+#   tailscale-machine-key   its identity in the mesh, made once and then kept:
+#                           a reinstalled machine is the same machine, with
+#                           its name and IPs (tailnet.nix puts it in place)
+#   tailscale-auth-key      a reusable pre-auth key, valid 50 years, made on
+#                           anthea: lets the machine log in (first boot, after
+#                           a reinstall). A new one revokes the old one.
+# Tags come from the host's services.tailnet.tags (tag:server for servers;
+# none: user iztiev). Then commit and rebuild (or install) <host>: it joins
+# as <host>.ts.iztiev.dev. A machine registered before it had a machine key
+# in sops (it would come back as a new machine, <host>-1) is removed first,
+# after asking.
 #
 # Needs `ssh anthea` (iztiev runs headscale there without sudo) and, for key,
 # the admin age key. Other changes to anthea: ./hetzner/rebuild.sh anthea.
@@ -36,7 +37,7 @@ die()   { red "ERROR: $*" >&2; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1; }
 
 command -v jq >/dev/null || die "jq not found"
-hs() { ssh -o BatchMode=yes "$SERVER" headscale "$@"; }
+hs() { ssh -n -o BatchMode=yes "$SERVER" headscale "$@"; }
 
 check_host() {
   [ -n "${1:-}" ] || usage
@@ -64,7 +65,7 @@ remove_registered() {
 }
 
 key() {
-  local host=$1 secrets tags user_id args old_prefix id
+  local host=$1 secrets tags user_id args old_prefix id machine_key
   secrets=secrets/hosts/$host.yaml
   command -v sops >/dev/null || die "sops not found"
   [ -f "$SOPS_AGE_KEY_FILE" ] || die "no admin age key at $SOPS_AGE_KEY_FILE"
@@ -75,37 +76,40 @@ key() {
   user_id=$(hs users list -o json | jq -r --arg u "$USER_NAME" '.[]? | select(.name == $u) | .id')
   [ -n "$user_id" ] || die "no user $USER_NAME on $SERVER"
 
-  remove_registered "$host" "$host is registered already (above). Remove it, so the machine joins anew?" || true
-
-  # The current key's prefix (hskey-auth-<id>-), to revoke it once replaced:
-  # anthea lists keys by that prefix only
-  old_prefix=""
-  if [ -f "$secrets" ]; then
-    old_prefix=$(sops -d --extract '["tailscale-auth-key"]' "$secrets" 2>/dev/null | cut -c1-23 || true)
-  fi
-
-  args=(preauthkeys create --user "$user_id" --reusable --expiration 438000h -o json)
-  [ -n "$tags" ] && args+=(--tags "$tags")
+  # New secrets file: encrypted from the start (empty), filled in below
   if [ ! -f "$secrets" ]; then
-    # New secrets file: encrypted from the start, with the key in it
-    hs "${args[@]}" | jq '{ "tailscale-auth-key": .key }' \
-      | sops encrypt --filename-override "$secrets" --input-type json --output-type yaml /dev/stdin > "$secrets.tmp"
+    echo '{}' | sops encrypt --filename-override "$secrets" --input-type json --output-type yaml /dev/stdin > "$secrets.tmp"
     mv "$secrets.tmp" "$secrets"
     git add -N "$secrets"
-  else
-    hs "${args[@]}" | jq '.key' | sops set --value-stdin "$secrets" '["tailscale-auth-key"]'
   fi
-  sops -d --extract '["tailscale-auth-key"]' "$secrets" | grep -q . || die "the key didn't reach $secrets"
 
+  # The machine key: made here, once (same format as Headscale's keys)
+  if ! sops -d --extract '["tailscale-machine-key"]' "$secrets" >/dev/null 2>&1; then
+    remove_registered "$host" "$host is registered with an identity that isn't in sops (above). Remove it, so the machine joins as $host again?" || true
+    machine_key=$("${NIX[@]}" run nixpkgs#headscale -- generate private-key 2>/dev/null)
+    [[ "$machine_key" == privkey:* ]] || die "could not make a machine key"
+    jq -n --arg k "$machine_key" '$k' | sops set --value-stdin "$secrets" '["tailscale-machine-key"]'
+    unset machine_key
+    green "New machine key for $host."
+  fi
+
+  # The pre-auth key: a new one; the current one's prefix (hskey-auth-<id>-)
+  # to revoke it afterwards (anthea lists keys by that prefix only)
+  old_prefix=$(sops -d --extract '["tailscale-auth-key"]' "$secrets" 2>/dev/null | cut -c1-23 || true)
+  args=(preauthkeys create --user "$user_id" --reusable --expiration 438000h -o json)
+  [ -n "$tags" ] && args+=(--tags "$tags")
+  hs "${args[@]}" | jq '.key' | sops set --value-stdin "$secrets" '["tailscale-auth-key"]'
+  sops -d --extract '["tailscale-auth-key"]' "$secrets" | grep -q '^hskey-auth-' \
+    || die "the pre-auth key didn't reach $secrets"
   if [[ "$old_prefix" == hskey-auth-* ]]; then
     for id in $(hs preauthkeys list -o json \
                   | jq -r --arg p "$old_prefix" '.[]? | select(.key | startswith($p)) | .id'); do
       hs preauthkeys expire --id "$id" >/dev/null
-      echo "Revoked the previous key (id $id)."
+      echo "Revoked the previous pre-auth key (id $id)."
     done
   fi
 
-  green "Key for $host (${tags:-user $USER_NAME}, reusable, 50 years) in $secrets."
+  green "Keys for $host (${tags:-user $USER_NAME}) in $secrets."
   echo "Commit, then rebuild $host: it joins as $host.ts.iztiev.dev."
 }
 

@@ -9,14 +9,20 @@
 # each other. The firewall trusts the tailscale0 interface: the policy is the
 # gate.
 #
-# Joining: a reusable pre-auth key (valid 50 years) in
-# secrets/hosts/<host>.yaml (tailscale-auth-key), used whenever the machine
-# isn't logged in: first boot, and again by itself after a reinstall. Made by
-# ./hetzner/anthea.sh key <host>. Before reinstalling a machine,
-# ./hetzner/anthea.sh remove <host>, so it gets its name back.
+# Identity: Headscale knows a machine by its machine key, which Tailscale
+# keeps in /var/lib/tailscale and a reinstall would wipe (the machine would
+# then join as a new one, <host>-1, with a new IP). So the machine key is in
+# secrets/hosts/<host>.yaml (tailscale-machine-key) and put in place before
+# tailscaled starts: a reinstalled machine is the same machine to Headscale,
+# with its name and IPs. If the state there has another machine key, it is
+# replaced (a fresh login with the right identity).
+#
+# Joining: a reusable pre-auth key (valid 50 years, tailscale-auth-key, same
+# file), used whenever the machine isn't logged in: first boot, and after a
+# reinstall. Both are made by ./hetzner/anthea.sh key <host>.
 #
 # On the machine: tailscale status / ping <host> / netcheck
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.services.tailnet;
   hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
@@ -46,10 +52,26 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [{
       assertion = builtins.pathExists hostSecrets;
-      message = "services.tailnet: no ${toString hostSecrets} (tailscale-auth-key, from ./hetzner/anthea.sh key <host>).";
+      message = "services.tailnet: no ${toString hostSecrets} (tailscale keys, from ./hetzner/anthea.sh key <host>).";
     }];
 
     sops.secrets.tailscale-auth-key.sopsFile = hostSecrets;
+    sops.secrets.tailscale-machine-key.sopsFile = hostSecrets;
+
+    # The machine key from sops into tailscaled's state, before it starts.
+    # The state stores it base64-encoded under _machinekey.
+    systemd.services.tailscaled.path = [ pkgs.jq pkgs.coreutils ];
+    systemd.services.tailscaled.preStart = ''
+      state=/var/lib/tailscale/tailscaled.state
+      want=$(tr -d "\n" < ${config.sops.secrets.tailscale-machine-key.path} | base64 -w0)
+      have=$(jq -r '._machinekey // empty' "$state" 2>/dev/null || true)
+      if [ "$have" != "$want" ]; then
+        echo "Setting the machine key from sops (fresh state)"
+        install -m 0600 /dev/null "$state.new"
+        jq -n --arg mk "$want" '{ _machinekey: $mk }' > "$state.new"
+        mv "$state.new" "$state"
+      fi
+    '';
 
     services.tailscale = {
       enable = true;

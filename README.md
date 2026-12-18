@@ -18,16 +18,25 @@ hosts/
     home/                       # rhea-only Home Manager parts (monitor layouts)
   thea/                         # ASUS Zenbook A16, Snapdragon X2 (aarch64), whole disk: skeleton, not installed yet
 modules/
-  nixos/                        # Shared; each feature is off until a host enables it
-    default.nix                 # Imports every module below
-    nvidia.nix                  # NVIDIA, open module, Wayland vars (hardware.nvidia-custom.enable)
-    secure-boot.nix             # Lanzaboote replaces systemd-boot (boot.secure-boot.enable)
-    printer-scanner.nix         # CUPS, Epson drivers, scanning (services.printer-scanner.enable)
-    sops.nix                    # Host-key decryption, passwords; personal secrets (secrets.personal.enable)
-    never-sleep.nix             # No suspend/hibernate at all (services.never-sleep.enable)
-    kde.nix                     # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
-    cosmic.nix                  # COSMIC + COSMIC Greeter (services.cosmic.enable)
-    …                           # docker, steam, woeusb, xray
+  nixos/                        # Shared; each feature is off until a host (or role) enables it
+    default.nix                 # Imports the four groups below
+    hardware/
+      nvidia.nix                # NVIDIA, open module, Wayland vars (hardware.nvidia-custom.enable)
+      secure-boot.nix           # Lanzaboote replaces systemd-boot (boot.secure-boot.enable)
+      printer-scanner.nix       # CUPS, Epson drivers, scanning (services.printer-scanner.enable)
+      never-sleep.nix           # No suspend/hibernate at all (services.never-sleep.enable)
+    services/
+      sops.nix                  # Host-key decryption, passwords; personal secrets (secrets.personal.enable)
+      docker.nix                # Rootless Docker, optional NVIDIA GPU (services.docker-custom.enable)
+      xray.nix                  # VLESS/REALITY proxy (services.xray-custom.enable)
+    desktop/
+      cosmic.nix                # COSMIC + COSMIC Greeter (services.cosmic.enable)
+      kde.nix                   # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
+      steam.nix                 # Steam, optional Proton-GE (services.steam.enable)
+      woeusb.nix                # Windows USB installer tool (programs.woeusb.enable)
+    roles/
+      common.nix                # Every host: users, SSH, locale, nix settings
+      desktop.nix               # Workstations (roles.desktop.enable): desktop basics, xray, NCALayer
   home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
@@ -195,7 +204,7 @@ If `flake.lock` was missing an input (e.g. `disko`), Nix adds it during the buil
 
 ### 6. First boot: Secure Boot happens automatically
 
-Lanzaboote (`modules/nixos/secure-boot.nix`) handles it:
+Lanzaboote (`modules/nixos/hardware/secure-boot.nix`) handles it:
 
 1. **Boot 1:** the unsigned boot entries start (Setup Mode). `generate-sb-keys` creates keys in `/var/lib/sbctl`,
    `prepare-sb-auto-enroll` writes `PK/KEK/db.auth` (with Microsoft keys) to `/boot/loader/keys/auto`,

@@ -1,6 +1,6 @@
 { config, pkgs, lib, ... }:
 let
-  hostSecrets = ../../secrets/hosts + "/${config.networking.hostName}.yaml";
+  hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
 in
 {
   options.services.xray-custom.enable =
@@ -19,8 +19,8 @@ in
     }];
 
     sops.secrets = {
-      vless-address.sopsFile = ../../secrets/workstation.yaml;
-      vless-port.sopsFile = ../../secrets/workstation.yaml;
+      vless-address.sopsFile = ../../../secrets/workstation.yaml;
+      vless-port.sopsFile = ../../../secrets/workstation.yaml;
       vless-id.sopsFile = hostSecrets;
       vless-email.sopsFile = hostSecrets;
       vless-public-key.sopsFile = hostSecrets;

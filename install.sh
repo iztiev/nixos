@@ -124,7 +124,7 @@ fi
 
 # ── 6. Host key for sops ─────────────────────────────────────────────────────
 # The new system decrypts its secrets with its own SSH host key (sops-nix,
-# modules/nixos/sops.nix). Create it now, so they work from the first boot,
+# modules/nixos/services/sops.nix). Create it now, so they work from the first boot,
 # and make it a recipient: rewrite this host's line in .sops.yaml, then
 # re-encrypt every file with the admin key.
 step "SSH host key for sops"

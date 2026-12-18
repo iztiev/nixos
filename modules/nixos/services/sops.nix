@@ -36,7 +36,7 @@
             age.keyFile = null;
             gnupg.sshKeyPaths = [ ];   # no GPG: don't import the RSA host key
 
-            defaultSopsFile = ../../secrets/common.yaml;
+            defaultSopsFile = ../../../secrets/common.yaml;
             validateSopsFiles = false;
 
             secrets = {
@@ -53,7 +53,7 @@
 
       (lib.mkIf config.secrets.personal.enable {
         sops = {
-            secrets = lib.mapAttrs (_: s: { sopsFile = ../../secrets/workstation.yaml; } // s) {
+            secrets = lib.mapAttrs (_: s: { sopsFile = ../../../secrets/workstation.yaml; } // s) {
                 email-gmail = {
                     owner = "iztiev";
                     mode = "0400";

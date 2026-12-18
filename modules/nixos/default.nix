@@ -1,17 +1,14 @@
+# Every module is imported on every host; each does nothing until a host (or a
+# role) switches it on.
+#   hardware/  GPU, boot, printers, power
+#   services/  system services: secrets (sops), Docker, xray
+#   desktop/   desktops and desktop programs: COSMIC, KDE, Steam, WoeUSB
+#   roles/     bundles of settings: common (every host), desktop (workstations)
 { ... }: {
   imports = [
-    ./nvidia.nix
-    ./kde.nix
-    ./cosmic.nix
-    ./secure-boot.nix
-    ./sops.nix
-    ./steam.nix
-    ./printer-scanner.nix
-    ./docker.nix
-    ./woeusb.nix
-    ./xray.nix
-    ./never-sleep.nix
-    ./roles/common.nix
-    ./roles/desktop.nix
+    ./hardware
+    ./services
+    ./desktop
+    ./roles
   ];
 }

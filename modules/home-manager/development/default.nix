@@ -23,7 +23,7 @@
   programs.git = {
     enable = true;
     # user.email comes from the sops template /run/secrets/rendered/gitconfig-email,
-    # on hosts with the personal secrets (modules/nixos/sops.nix)
+    # on hosts with the personal secrets (modules/nixos/services/sops.nix)
     includes = lib.optional osConfig.secrets.personal.enable
       { path = osConfig.sops.templates."gitconfig-email".path; };
     settings = {

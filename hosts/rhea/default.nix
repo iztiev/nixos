@@ -26,7 +26,7 @@
 
   # ── Never sleep ──
   # No suspend or hibernate at all, including COSMIC's idle suspend
-  # (modules/nixos/never-sleep.nix). The screen still turns off when idle.
+  # (modules/nixos/hardware/never-sleep.nix). The screen still turns off when idle.
   services.never-sleep.enable = true;
 
   # ── Desktop Environment ──

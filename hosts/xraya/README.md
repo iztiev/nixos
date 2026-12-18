@@ -42,6 +42,25 @@ certificates in `/var/lib/caddy`.
 The system is minimal (`roles.minimal`): no Home Manager, development tools,
 docs, fonts or nixpkgs copy.
 
+## Web front
+
+xraya is the fleet's door to the web. xray hands every connection that isn't
+a proxy client, for any domain, to Caddy, so a site is served from here by
+pointing its DNS A record at xraya and adding a virtual host in
+`hosts/xraya/default.nix` (`services.caddy.virtualHosts`). Caddy gets the
+certificate by itself (HTTP-01 on port 80) once DNS points here.
+
+Currently:
+
+| Site | What |
+|---|---|
+| `domain` (secret) | Seafile, the REALITY cover site |
+| `iztiev.dev` | `/nixos/install.sh` → install.sh on GitHub, `/nixos` → this repo, else 404 |
+
+Planned: services on other servers in the same Hetzner private network
+(10.0.0.0/16), proxied by Caddy over their private IPs, which stay off the
+internet: **anthea** (Headscale) and **freya** (Seafile, then moved off xraya).
+
 ## Files
 
 ```

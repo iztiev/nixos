@@ -1,5 +1,6 @@
-# xraya: Hetzner Cloud x86 server, takes over anthea's role: the xray
-# VLESS/REALITY proxy on 443, with Seafile (behind Caddy) as its cover site.
+# xraya: Hetzner Cloud x86 server, the fleet's door to the internet: the xray
+# VLESS/REALITY proxy on 443, with Seafile (behind Caddy) as its cover site,
+# and Caddy serving the public sites (below). See README.md.
 # Headless and minimal (roles.minimal): no roles.desktop.
 #
 # Install (wipes the disk; from a workstation, xraya booted into Hetzner's
@@ -48,6 +49,27 @@
     clients = import ./xray-clients.nix;
   };
   services.seafile-server.enable = true;
+
+  # ── Public web front ──
+  # xraya is the fleet's door to the web: xray owns 443 and hands every
+  # connection that isn't a proxy client (any other domain included) to Caddy
+  # on 127.0.0.1:8443 (seafile-server.nix). So any site pointed here in DNS
+  # is served by adding a virtual host. Certificates: Let's Encrypt HTTP-01
+  # on port 80, once the domain's A record points to xraya.
+  #
+  # iztiev.dev: short links to this repo, e.g.
+  #   bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
+  services.caddy.virtualHosts = {
+    "iztiev.dev".extraConfig = ''
+      redir /nixos/install.sh https://raw.githubusercontent.com/iztiev/nixos/main/install.sh 302
+      redir /nixos https://github.com/iztiev/nixos 302
+      respond 404
+    '';
+    # auto_https disable_redirects (seafile-server.nix): redirect by hand
+    "http://iztiev.dev".extraConfig = ''
+      redir https://iztiev.dev{uri} permanent
+    '';
+  };
 
   system.stateVersion = "27.05";
 }

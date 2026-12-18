@@ -1,9 +1,9 @@
 # xraya — xray VLESS/REALITY server
 
 Hetzner Cloud x86 server. It runs the proxy that rhea, thea and the phone
-connect through, with Seafile as the website it hides behind. It took over
-anthea's role with the same identity (REALITY key, client UUIDs, domain), so
-clients didn't change.
+connect through, with Seafile as the website it hides behind. It took over the
+proxy from the earlier anthea (now a new server running Headscale) with the
+same identity (REALITY key, client UUIDs, domain), so clients didn't change.
 
 The machine has no copy of this repo: a workstation evaluates the config and
 xraya builds and activates it. Everything below is run **from `~/nixos` on
@@ -37,7 +37,8 @@ looks like an ordinary website.
 | Seafile, MariaDB, Redis | Podman containers (root), services `podman-seafile*` | `modules/nixos/services/seafile-server.nix` |
 
 Location: Helsinki (hel1), with an IPv4 and an IPv6 address and one in the
-Hetzner private network. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
+Hetzner private network. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6, and UDP 41641 for the
+mesh VPN: xraya is `xraya.ts.iztiev.dev` there, a `tag:server` ([`docs/mesh-vpn.md`](../../docs/mesh-vpn.md)). Data: `/var/lib/seafile/{mysql,data}`, Caddy's
 certificates in `/var/lib/caddy`.
 
 The system is minimal (`roles.minimal`): no Home Manager, development tools,
@@ -162,6 +163,7 @@ ssh xraya journalctl -u xray -n 50          # proxy
 ssh xraya journalctl -u caddy -n 50         # certificates, site
 ssh xraya journalctl -u podman-seafile -n 50
 ssh xraya curl -sI http://127.0.0.1:8000    # Seafile answers (302 to login)
+ssh xraya tailscale status                  # in the mesh VPN
 ```
 
 Containers belong to root: `podman ps` as iztiev shows nothing, use

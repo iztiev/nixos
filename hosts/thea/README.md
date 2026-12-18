@@ -86,6 +86,7 @@ nmcli device                         # Wi-Fi present
 upower -e | grep -i bat              # battery visible
 echo $XDG_SESSION_TYPE               # wayland
 curl -x socks5h://127.0.0.1:10808 https://ifconfig.me   # the xray proxy works (xraya's address)
+tailscale status                     # in the mesh VPN with rhea and xraya (docs/mesh-vpn.md)
 ```
 
 ## Updating later

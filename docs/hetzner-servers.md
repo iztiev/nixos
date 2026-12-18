@@ -8,7 +8,8 @@ the server builds its own system). They keep no copy of this repo and allow no r
 1. **Hetzner Console:** create the server (Helsinki, x86 Cloud type) with the **`id_hetzner`** SSH
    key and any image (Ubuntu). Attach it to the private network. Note its IPv4 and IPv6 address.
 2. **SSH config** (`modules/home-manager/ssh/files/config`): add the host by name, next to xraya,
-   and add it to the `Host rhea thea gaia xraya` line so iztiev's keys are used:
+   and add it to the `Host rhea thea gaia xraya anthea *.ts.iztiev.dev` line so iztiev's keys are
+   used:
    ```
    Host <name>
      HostName <IPv4>
@@ -28,7 +29,10 @@ the server builds its own system). They keep no copy of this repo and allow no r
    age-keygen -pq=false 2>&1 >/dev/null | sed -n 's/^Public key: //p'   # a throwaway recipient
    sops updatekeys -y secrets/common.yaml
    ```
-6. Commit, then install ([Installing or reinstalling](#installing-or-reinstalling)).
+6. **Optional, the mesh VPN:** `services.tailnet = { enable = true; tags = [ "tag:server" ]; };`,
+   then `./hetzner/anthea.sh key <name>` ([`mesh-vpn.md`](mesh-vpn.md)). **Backups:**
+   [`backups.md`](backups.md).
+7. Commit, then install ([Installing or reinstalling](#installing-or-reinstalling)).
 
 ## Installing or reinstalling
 

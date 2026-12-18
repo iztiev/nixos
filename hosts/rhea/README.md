@@ -220,4 +220,5 @@ sudo bootctl status           # Secure Boot: enabled
 lsblk -f                      # nvme ESP (vfat) + root (ext4)
 fc-list | grep Izosevka       # Izosevka font present
 claude --version              # Claude Code available
+tailscale status              # in the mesh VPN with thea and xraya (docs/mesh-vpn.md)
 ```

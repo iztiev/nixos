@@ -42,7 +42,7 @@
     postman
     keystore-explorer
     bitwarden-desktop
-    slack
+    # Slack: modules/home-manager/slack
     telegram-desktop
     discord
     filezilla

@@ -2,7 +2,7 @@
 
 NixOS 25.11 flakes-based system configuration for host **rhea**.
 
-**Stack:** disko (GPT + ext4, unencrypted) · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · KDE Plasma 6 or COSMIC (one switch) · lanzaboote Secure Boot · nix-flatpak · Home Manager
+**Stack:** disko (GPT + ext4, unencrypted) · AMD CPU · NVIDIA RTX 4080 Super (open kernel module, Wayland) · COSMIC (KDE Plasma 6 optional) · lanzaboote Secure Boot · Home Manager
 
 ---
 
@@ -44,7 +44,7 @@ modules/
   home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
-secrets/                        # sops files: common, workstation, hosts/<name> (see Secrets)
+secrets/                        # sops files: common, workstation, hosts/<name>, hostkeys/<name>
 .sops.yaml                      # Who can decrypt what: admin key + each host's key
 xraya.sh                        # xraya's proxy clients and deploys (hosts/xraya/README.md)
 deploy-hetzner.sh               # (Re)install a Hetzner server from scratch with nixos-anywhere
@@ -72,7 +72,7 @@ nothing to hand-edit in `hardware-configuration.nix`.
   Check with `manage-bde -status C:` (admin). To suspend: `manage-bde -protectors -disable C: -RebootCount 0`,
   then resume afterwards with `manage-bde -protectors -enable C:`.
 - Have the sops **admin age key** (`AGE-SECRET-KEY-1…`) at hand (password manager / USB). The install
-  needs it to re-encrypt the secrets for the new machine's host key (see [Secrets](#secrets)). Without
+  needs it to re-encrypt the secrets for the new machine's host key. Without
   that there is no login: `users.mutableUsers = false` and the password comes from sops.
 - Flash the NixOS **minimal ISO** (unstable or 25.11, x86_64) to a USB stick (Rufus, dd mode).
 
@@ -267,49 +267,6 @@ whose keys were enrolled.
 
 ---
 
-## Secrets
-
-sops-nix, with files split by which machines may read them (recipients in `.sops.yaml`):
-
-| File | Readable by | Contains |
-|---|---|---|
-| `secrets/common.yaml` | every host | user passwords |
-| `secrets/workstation.yaml` | workstations | emails, Nexus, SSH private keys, VLESS server address/port, WiFi |
-| `secrets/hosts/<hostname>.yaml` | that host | its VLESS client identity (id, email, public key, short id) |
-
-- **Hosts** decrypt with their own SSH host key (`/etc/ssh/ssh_host_ed25519_key`). No shared key sits on any
-  machine, so one compromised host exposes only the files it is a recipient of.
-- **The admin key** decrypts everything and is used only for editing. Keep it in the password manager, and
-  in `~/.config/sops/age/keys.txt` on machines where you edit secrets (the sops CLI finds it there).
-
-```bash
-sops secrets/workstation.yaml                              # edit (values must be strings)
-nix-shell -p ssh-to-age --run 'ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub'   # a host's recipient
-sops updatekeys -y secrets/common.yaml                     # after changing recipients in .sops.yaml
-```
-
-**Adding a host:** add its recipient as a new `&name` key in `.sops.yaml`, add it to the rules of the files it
-should read, then `sops updatekeys` those files. `install.sh` then replaces the key at install. thea is set up
-this way with a placeholder key until it's installed.
-
----
-
-## Switching desktop (KDE ↔ COSMIC)
-
-In `hosts/rhea/default.nix`, enable exactly one (an assertion stops you from enabling both):
-
-```nix
-services.kde.enable = false;
-services.cosmic.enable = true;
-```
-
-Then `rebuild` and reboot. Everything KDE-specific is gated on `services.kde.enable`:
-Plasma, the login manager, the KDE portal, the KWin NVIDIA workaround, and the plasma-manager settings
-(theme, keyboard/mouse, panel, Konsole, display layout). With KDE off, none of it is installed.
-COSMIC settings (keyboard `us`/`ru` with Alt+Shift, mouse, display, dock) are set once in COSMIC Settings.
-
----
-
 ## Daily workflow
 
 ```bash
@@ -342,36 +299,97 @@ nvidia-smi                    # NVIDIA driver loaded
 echo $XDG_SESSION_TYPE        # wayland
 sudo bootctl status           # Secure Boot: enabled
 lsblk -f                      # nvme ESP (vfat) + root (ext4)
-flatpak list                  # Bitwarden, Slack, Telegram Desktop
 fc-list | grep Izosevka       # Izosevka font present
 claude --version              # Claude Code available
 ```
 
 ---
 
-## What's installed
+## Infrastructure
 
-### System (all users)
+### Machines
 
-| Component | Detail |
+| Host | Hardware | Where | Role | Status |
+|---|---|---|---|---|
+| **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Docker with GPU, Steam, Secure Boot | installed |
+| **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Docker | installed |
+| **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless Docker server | prepared, not installed |
+| **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | xray proxy + public web front (Caddy), Seafile for now | installed |
+| **anthea** | Hetzner Cloud | Helsinki, private network | Headscale (mesh VPN control server) | planned |
+| **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
+
+Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
+`desktop` (GUI, xray client, Home Manager apps); single-purpose servers add `minimal` (no Home Manager,
+dev tools or docs). Each host's own parts are in `hosts/<name>/default.nix`.
+
+### Network
+
+```mermaid
+flowchart TB
+    internet(("internet"))
+
+    subgraph home["Home"]
+        rhea["rhea<br/>desktop"]
+        thea["thea<br/>laptop"]
+        gaia["gaia<br/>Docker server<br/>(LAN only)"]
+    end
+
+    subgraph hetzner["Hetzner, Helsinki"]
+        subgraph xraya["xraya: the only public entry point"]
+            xray["xray REALITY<br/>:443 IPv4 + IPv6"]
+            caddy["Caddy<br/>:80, local :8443"]
+            seafile_now["Seafile (for now)<br/>Podman"]
+            redirects["iztiev.dev<br/>redirects to GitHub"]
+        end
+        subgraph private["private network"]
+            anthea["anthea (planned)<br/>Headscale"]
+            freya["freya (planned)<br/>Seafile"]
+        end
+        bucket[("HEL1 Object Storage<br/>bucket (planned)")]
+    end
+
+    storagebox[("Storage Box, FSN1/NBG1<br/>backups (planned)")]
+
+    rhea -- "xray client<br/>SOCKS :10808" --> xray
+    thea -- "xray client" --> xray
+    internet -- "443" --> xray
+    internet -- "80" --> caddy
+    xray -- "proxy clients" --> internet
+    xray -- "everything else<br/>(PROXY header)" --> caddy
+    caddy -- "Seafile domain" --> seafile_now
+    caddy -- "iztiev.dev" --> redirects
+    caddy -. "private IP" .-> anthea
+    caddy -. "private IP" .-> freya
+    freya -.-> bucket
+    freya -. "restic" .-> storagebox
+```
+
+Dashed lines are planned.
+
+- **xraya is the only public entry point.** A site is served by pointing its DNS (A and AAAA) at xraya
+  and adding a Caddy virtual host; the services behind it stay on private IPs.
+- **Workstations** reach the outside through xraya's proxy for everything except local and
+  regional domains (routing rules in `modules/nixos/services/xray.nix`).
+- The machines log into each other by name (`ssh gaia`, `ssh xraya`), each with its own key
+  (`keys/users/`); host keys are pinned (`keys/hosts/`).
+
+### Deploying
+
+| What | How |
 |---|---|
-| Bootloader | lanzaboote (Secure Boot, signed EFI per generation) |
-| Disk | disko: GPT, 2G ESP + ext4 root on Patriot NVMe (no encryption) |
-| CPU | AMD (KVM + microcode updates) |
-| GPU | NVIDIA RTX 4080 Super, open kernel module |
-| Desktop | KDE Plasma 6 or COSMIC (Wayland), chosen in `configuration.nix` |
-| Display manager | Plasma Login Manager (KDE) or COSMIC Greeter (COSMIC) |
-| Audio | PipeWire (ALSA + PulseAudio compat + 32-bit) |
-| Flatpak apps | Bitwarden, Slack, Telegram Desktop |
-| Font | Izosevka |
-| Utilities | vim, git, wget, curl, sbctl, nvidia-vaapi-driver |
+| A workstation, on itself | `rebuild` (alias for `nixos-rebuild switch --flake ~/nixos --sudo`) |
+| A workstation, fresh install | `install.sh` from a NixOS USB (`bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)`) |
+| A Hetzner server, fresh install | `./deploy-hetzner.sh <host>` from any workstation (server in Rescue or Ubuntu) |
+| xraya, changes and proxy clients | `./xraya.sh deploy`, `./xraya.sh add/remove <name>` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
 
-### User — iztiev (Home Manager)
+Servers hold no copy of this repo: a workstation evaluates the config and the server builds and
+activates it. Every build records its commit: `nixos-version --configuration-revision`.
 
-| Category | Packages |
-|---|---|
-| Browsers | Firefox (uBlock Origin + Stylus), Chromium |
-| Development | Zed |
-| AI | Claude Code, Claude Desktop, Antigravity (`agy` and app), via the `llm-agents` overlay |
-| Utilities | htop, ripgrep, fd, unzip |
-| Shell | Bash + completion, `rebuild` / `update` aliases |
+### Planned
+
+- **anthea:** Headscale behind xraya's Caddy. Its relay (DERP) also needs UDP 3478, which Caddy can't
+  forward: anthea's own public IP or a forward on xraya.
+- **freya:** Seafile moves off xraya and stores files in a HEL1 bucket (once Hetzner's HEL1 Object
+  Storage takes new buckets again); xraya's Caddy proxies to it over the private network.
+- **Backups for freya:** restic to a Hetzner Storage Box in FSN1/NBG1 (another datacenter): MariaDB
+  dump + the bucket, box snapshots on top.

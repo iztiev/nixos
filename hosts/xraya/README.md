@@ -36,8 +36,8 @@ looks like an ordinary website.
 | Caddy | NixOS service `caddy`, user `caddy` | `modules/nixos/services/seafile-server.nix` |
 | Seafile, MariaDB, Redis | Podman containers (root), services `podman-seafile*` | `modules/nixos/services/seafile-server.nix` |
 
-Addresses: 5.222.78.97, 2a01:4f9:c018:c5ed::1 (Helsinki, hel1), private
-10.0.0.4. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
+Location: Helsinki (hel1), with an IPv4 and an IPv6 address and one in the
+Hetzner private network. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6. Data: `/var/lib/seafile/{mysql,data}`, Caddy's
 certificates in `/var/lib/caddy`.
 
 The system is minimal (`roles.minimal`): no Home Manager, development tools,
@@ -58,9 +58,8 @@ Currently:
 | `domain` (secret) | Seafile, the REALITY cover site |
 | `iztiev.dev` | `/nixos/install.sh` → install.sh on GitHub, `/nixos` → this repo, else 404 |
 
-Planned: services on other servers in the same Hetzner private network
-(10.0.0.0/16), proxied by Caddy over their private IPs, which stay off the
-internet: **anthea** (Headscale) and **freya** (Seafile, then moved off xraya).
+Planned: services on other servers in the same Hetzner private network,
+proxied by Caddy over their private addresses, which stay off the internet: **anthea** (Headscale) and **freya** (Seafile, then moved off xraya).
 
 ## Files
 

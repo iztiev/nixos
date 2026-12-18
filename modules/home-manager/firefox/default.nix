@@ -41,7 +41,6 @@
       isDefault = true;
       extensions.packages = with inputs.firefox-addons.packages.${pkgs.stdenv.hostPlatform.system}; [
         ublock-origin
-        catppuccin-mocha-mauve  # Official Catppuccin theme, matching COSMIC and Zed
 #        styl-us
       ];
       settings = {
@@ -49,9 +48,10 @@
         # add-ons it finds in the profile folder until you approve them there.
         "extensions.autoDisableScopes" = 0;
 
-        # Catppuccin Mocha (Mauve), re-applied at every start. Not synced, so
-        # Firefox Sync neither resets it nor pushes it to other computers.
-        "extensions.activeThemeID" = "{76aabc99-c1a8-4c1e-832b-d4f2941d5a7a}";
+        # Built-in "Dark" theme. Firefox enables the built-in theme named here
+        # when it sets up its built-in themes (new profile, Firefox updates).
+        # Not synced, so Firefox Sync neither resets it nor pushes it elsewhere.
+        "extensions.activeThemeID" = "firefox-compact-dark@mozilla.org";
         "services.sync.prefs.sync.extensions.activeThemeID" = false;
 
         "browser.contentblocking.category" = "strict";

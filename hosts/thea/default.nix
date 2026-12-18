@@ -67,21 +67,44 @@
   #   echo 100 | sudo tee /sys/class/power_supply/qcom-battmgr-bat/charge_control_end_threshold
   services.udev.extraRules = ''
     SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="80"
+    SUBSYSTEM=="power_supply", KERNEL=="ucsi-source-psy-*|qcom-battmgr-ac", RUN+="${pkgs.systemd}/bin/systemctl start --no-block power-profile-auto.service"
   '';
 
-  # Start in Power Saver. system76-power (COSMIC's power daemon, also behind
-  # the battery applet's profile switch) always starts in Balanced. On this
-  # CPU Power Saver means the "conservative" governor and at most 50% of the
-  # top clock; it also turns the keyboard backlight off. Switch profiles in
-  # the battery applet; the next boot is back in Power Saver.
-  systemd.services.power-saver-at-boot = {
-    description = "Switch system76-power to the Power Saver (battery) profile";
-    after = [ "system76-power.service" ];
+  # Power profile by power source: Balanced on the charger (schedutil, full
+  # clock range), Power Saver on battery (conservative, at most 50% of the top
+  # clock). Set at boot and whenever a charger is plugged in or out; a profile
+  # picked by hand in the battery applet lasts until the next plug change.
+  # The charger shows up as the power supply of the USB-C port it's plugged
+  # into (ucsi-source-psy-*.01 / .02, one per port), so any non-battery supply
+  # that is online counts. The udev rule listens only to those ports (and
+  # "Mains"): qcom-battmgr-usb sends ~30 change events a second for a while
+  # after plugging, which would start this service over and over.
+  systemd.services.power-profile-auto = let
+    script = pkgs.writeShellScript "power-profile-auto" ''
+      want=battery
+      for p in /sys/class/power_supply/*; do
+        [ "$(cat "$p/type")" = Battery ] && continue
+        [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=balanced
+      done
+      s76=${pkgs.system76-power}/bin/system76-power
+      # Only on a change: every switch also raises dim backlights.
+      now=$($s76 profile | ${pkgs.gnused}/bin/sed -n 's/^Power Profile: //p')
+      if [ "''${now,,}" != "$want" ]; then
+        echo "switching to $want"
+        # Errors are ignored: system76-power reports one for the SATA link
+        # power setting (no SATA here) even though the profile is applied.
+        $s76 profile "$want" || true
+      fi
+    '';
+  in {
+    description = "Balanced on the charger, Power Saver on battery";
+    after = [ "system76-power.service" "post-resume.target" ];
     requires = [ "system76-power.service" ];
-    wantedBy = [ "multi-user.target" ];
+    # Also after sleep: the charger may have been plugged in or out meanwhile.
+    wantedBy = [ "multi-user.target" "post-resume.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${pkgs.system76-power}/bin/system76-power profile battery";
+      ExecStart = script;
     };
   };
 

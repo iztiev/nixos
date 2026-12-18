@@ -14,7 +14,7 @@
 
       # Catppuccin color themes (Mauve accent) as a local theme file, not the
       # extension: Zed loads ~/.config/zed/themes at startup, so the first start
-      # is already in Mocha instead of switching once an extension downloads.
+      # is already in Macchiato instead of switching once an extension downloads.
       # Pinned to catppuccin/zed v0.2.27.
       themes.catppuccin-mauve = pkgs.fetchurl {
         url = "https://raw.githubusercontent.com/catppuccin/zed/83fe57ba356a3b4dc4ac78b8d98d8ae95e093e45/themes/catppuccin-mauve.json";
@@ -22,14 +22,14 @@
       };
 
       userSettings = {
-        # Catppuccin Mocha, matching COSMIC (cosmic/catppuccin.nix). Fixed to
+        # Catppuccin Macchiato, matching COSMIC (cosmic/catppuccin.nix). Fixed to
         # the dark flavor regardless of the system's light/dark mode.
         theme = {
           mode = "dark";
-          dark = "Catppuccin Mocha";
+          dark = "Catppuccin Macchiato";
           light = "Catppuccin Latte";
         };
-        icon_theme = "Catppuccin Mocha";
+        icon_theme = "Catppuccin Macchiato";
 
         buffer_font_family = "Izosevka";
         buffer_font_size = 20;

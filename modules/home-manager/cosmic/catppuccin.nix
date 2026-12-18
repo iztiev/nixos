@@ -1,7 +1,7 @@
 { lib, osConfig, ... }:
 
-# Catppuccin Mocha, Mauve accent (github.com/catppuccin/cosmic-desktop), for
-# the dark theme and COSMIC Terminal.
+# Catppuccin Macchiato, Mauve accent (github.com/catppuccin/cosmic-desktop),
+# for the dark theme and COSMIC Terminal.
 #
 # COSMIC only rebuilds its theme from a Builder in the Settings app, so this
 # holds both: the Builder (what you'd pick) and the built theme apps read.
@@ -14,123 +14,123 @@ let
   theme = {
       accent = raw ''
         (
-            base: "#CBA6F7FF",
-            hover: "#B598DEFF",
-            pressed: "#6E5D8FFF",
-            selected: "#B598DEFF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#C6A0F6FF",
+            hover: "#B194DDFF",
+            pressed: "#6B5A8FFF",
+            selected: "#B194DDFF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#000000FF",
             on: "#000000FF",
-            disabled: "#CBA6F7FF",
-            on_disabled: "#66537CFF",
-            border: "#CBA6F7FF",
-            disabled_border: "#CBA6F780",
+            disabled: "#C6A0F6FF",
+            on_disabled: "#63507BFF",
+            border: "#C6A0F6FF",
+            disabled_border: "#C6A0F680",
         )
       '';
       accent_button = raw ''
         (
-            base: "#CBA6F7FF",
-            hover: "#B598DEFF",
-            pressed: "#6E5D8FFF",
-            selected: "#B598DEFF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#02020FFF",
-            on: "#01010FFF",
-            disabled: "#CBA6F7FF",
-            on_disabled: "#01010F80",
-            border: "#CBA6F7FF",
-            disabled_border: "#CBA6F780",
+            base: "#C6A0F6FF",
+            hover: "#B194DDFF",
+            pressed: "#6B5A8FFF",
+            selected: "#B194DDFF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#020210FF",
+            on: "#01000BFF",
+            disabled: "#C6A0F6FF",
+            on_disabled: "#01000B80",
+            border: "#C6A0F6FF",
+            disabled_border: "#C6A0F680",
         )
       '';
       background = raw ''
         (
-            base: "#1E1E2EFF",
+            base: "#24273AFF",
             component: (
-                base: "#313243FF",
-                hover: "#464656FF",
-                pressed: "#5B5B69FF",
-                selected: "#464656FF",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#393D51FF",
+                hover: "#4D5062FF",
+                pressed: "#616374FF",
+                selected: "#4D5062FF",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#31324380",
+                disabled: "#393D5180",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#4A4A58FF",
-            on: "#FAFCFFFF",
-            small_widget: "#2B2B3140",
+            divider: "#505261FF",
+            on: "#FFFFFFFF",
+            small_widget: "#35353B40",
         )
       '';
       button = raw ''
         (
-            base: "#989DB640",
-            hover: "#5F627366",
-            pressed: "#272A389F",
-            selected: "#5F627366",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#969DB940",
+            hover: "#5D627566",
+            pressed: "#262A399F",
+            selected: "#5D627566",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#FFFFFF33",
             on: "#FFFFFFFF",
-            disabled: "#989DB620",
+            disabled: "#969DB920",
             on_disabled: "#FFFFFFA6",
-            border: "#B7BCD6FF",
-            disabled_border: "#B7BCD680",
+            border: "#B5BCD9FF",
+            disabled_border: "#B5BCD980",
         )
       '';
       control_tint = raw ''
-        Some("#7F849CFF")
+        Some("#8087A2FF")
       '';
       destructive = raw ''
         (
-            base: "#F38BA8FF",
-            hover: "#D5839FFF",
-            pressed: "#825067FF",
-            selected: "#D5839FFF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#ED8796FF",
+            hover: "#D08091FF",
+            pressed: "#7F4E5FFF",
+            selected: "#D08091FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#000000FF",
             on: "#000000FF",
-            disabled: "#F38BA8FF",
-            on_disabled: "#7A4654FF",
-            border: "#F38BA8FF",
-            disabled_border: "#F38BA880",
+            disabled: "#ED8796FF",
+            on_disabled: "#77444BFF",
+            border: "#ED8796FF",
+            disabled_border: "#ED879680",
         )
       '';
       destructive_button = raw ''
         (
-            base: "#F38BA8FF",
-            hover: "#D5839FFF",
-            pressed: "#825067FF",
-            selected: "#D5839FFF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#02020FFF",
+            base: "#ED8796FF",
+            hover: "#D08091FF",
+            pressed: "#7F4E5FFF",
+            selected: "#D08091FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#020210FF",
             on: "#000000FF",
-            disabled: "#F38BA8FF",
+            disabled: "#ED8796FF",
             on_disabled: "#00000080",
-            border: "#F38BA8FF",
-            disabled_border: "#F38BA880",
+            border: "#ED8796FF",
+            disabled_border: "#ED879680",
         )
       '';
       icon_button = raw ''
         (
             base: "#00000000",
-            hover: "#5D627933",
-            pressed: "#12142780",
-            selected: "#5D627933",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#B7BCD633",
-            on: "#B7BCD6FF",
+            hover: "#5B627B33",
+            pressed: "#10142980",
+            selected: "#5B627B33",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#B5BCD933",
+            on: "#B5BCD9FF",
             disabled: "#00000000",
-            on_disabled: "#B7BCD6A6",
-            border: "#B7BCD6FF",
-            disabled_border: "#B7BCD680",
+            on_disabled: "#B5BCD9A6",
+            border: "#B5BCD9FF",
+            disabled_border: "#B5BCD980",
         )
       '';
       link_button = raw ''
@@ -139,114 +139,114 @@ let
             hover: "#00000000",
             pressed: "#00000000",
             selected: "#00000000",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#CBA6F733",
-            on: "#CBA6F7FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#C6A0F633",
+            on: "#C6A0F6FF",
             disabled: "#00000000",
-            on_disabled: "#66537C80",
-            border: "#B7BCD6FF",
-            disabled_border: "#B7BCD680",
+            on_disabled: "#63507B80",
+            border: "#B5BCD9FF",
+            disabled_border: "#B5BCD980",
         )
       '';
       list_button = raw ''
         (
             base: "#00000000",
             hover: "#00000000",
-            pressed: "#12142780",
+            pressed: "#10142980",
             selected: "#00000000",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#FFFFFF33",
             on: "#FFFFFFFF",
             disabled: "#00000000",
             on_disabled: "#FFFFFFA6",
-            border: "#B7BCD6FF",
-            disabled_border: "#B7BCD680",
+            border: "#B5BCD9FF",
+            disabled_border: "#B5BCD980",
         )
       '';
       name = raw ''
-        "catppuccin-mocha-mauve+round"
+        "catppuccin-macchiato-mauve+round"
       '';
       palette = raw ''
         (
-            name: "catppuccin-mocha-mauve+round",
-            bright_red: "#F38BA8FF",
-            bright_green: "#A6E3A1FF",
-            bright_orange: "#FAB387FF",
-            gray_1: "#181825FF",
-            gray_2: "#1E1E2EFF",
-            neutral_0: "#11111BFF",
-            neutral_1: "#181825FF",
-            neutral_2: "#1E1E2EFF",
-            neutral_3: "#313244FF",
-            neutral_4: "#45475AFF",
-            neutral_5: "#585B70FF",
-            neutral_6: "#6C7086FF",
-            neutral_7: "#7F849CFF",
-            neutral_8: "#9399B2FF",
-            neutral_9: "#A6ADC8FF",
-            neutral_10: "#BAC2DEFF",
-            accent_blue: "#89B4FAFF",
-            accent_indigo: "#CBA6F7FF",
-            accent_purple: "#B4BEFEFF",
-            accent_pink: "#F5C2E7FF",
-            accent_red: "#F38BA8FF",
-            accent_orange: "#FAB387FF",
-            accent_yellow: "#F9E2AFFF",
-            accent_green: "#A6E3A1FF",
-            accent_warm_grey: "#9399B2FF",
-            ext_warm_grey: "#9399B2FF",
-            ext_orange: "#FAB387FF",
-            ext_yellow: "#F9E2AFFF",
-            ext_blue: "#89B4FAFF",
-            ext_purple: "#B4BEFEFF",
-            ext_pink: "#F5C2E7FF",
-            ext_indigo: "#CBA6F7FF",
+            name: "catppuccin-macchiato-mauve+round",
+            bright_red: "#ED8796FF",
+            bright_green: "#A6DA95FF",
+            bright_orange: "#F5A97FFF",
+            gray_1: "#1E2030FF",
+            gray_2: "#24273AFF",
+            neutral_0: "#181926FF",
+            neutral_1: "#1E2030FF",
+            neutral_2: "#24273AFF",
+            neutral_3: "#363A4FFF",
+            neutral_4: "#494D64FF",
+            neutral_5: "#5B6078FF",
+            neutral_6: "#6E738DFF",
+            neutral_7: "#8087A2FF",
+            neutral_8: "#939AB7FF",
+            neutral_9: "#A5ADCBFF",
+            neutral_10: "#B8C0E0FF",
+            accent_blue: "#8AADF4FF",
+            accent_indigo: "#C6A0F6FF",
+            accent_purple: "#B7BDF8FF",
+            accent_pink: "#F5BDE6FF",
+            accent_red: "#ED8796FF",
+            accent_orange: "#F5A97FFF",
+            accent_yellow: "#EED49FFF",
+            accent_green: "#A6DA95FF",
+            accent_warm_grey: "#939AB7FF",
+            ext_warm_grey: "#939AB7FF",
+            ext_orange: "#F5A97FFF",
+            ext_yellow: "#EED49FFF",
+            ext_blue: "#8AADF4FF",
+            ext_purple: "#B7BDF8FF",
+            ext_pink: "#F5BDE6FF",
+            ext_indigo: "#C6A0F6FF",
         )
       '';
       primary = raw ''
         (
-            base: "#313244FF",
+            base: "#363A4FFF",
             component: (
-                base: "#404254FF",
-                hover: "#535465FF",
-                pressed: "#666776FF",
-                selected: "#535465FF",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#464A60FF",
+                hover: "#585C70FF",
+                pressed: "#6B6E80FF",
+                selected: "#585C70FF",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#40425480",
+                disabled: "#464A6080",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#5A5B69FF",
+            divider: "#5E6172FF",
             on: "#FFFFFFFF",
-            small_widget: "#3F404640",
+            small_widget: "#47484E40",
         )
       '';
       secondary = raw ''
         (
-            base: "#45475AFF",
+            base: "#494D64FF",
             component: (
-                base: "#4D4F63FF",
-                hover: "#5F6172FF",
-                pressed: "#717282FF",
-                selected: "#5F6172FF",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#53586FFF",
+                hover: "#65687EFF",
+                pressed: "#76798CFF",
+                selected: "#65687EFF",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#4D4F6380",
+                disabled: "#53586F80",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#6A6C7BFF",
+            divider: "#6D7183FF",
             on: "#FFFFFFFF",
-            small_widget: "#55565C40",
+            small_widget: "#42434940",
         )
       '';
       shade = raw ''
@@ -254,229 +254,229 @@ let
       '';
       success = raw ''
         (
-            base: "#A6E3A1FF",
-            hover: "#97C999FF",
-            pressed: "#5C7C64FF",
-            selected: "#97C999FF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#A6DA95FF",
+            hover: "#97C290FF",
+            pressed: "#5B775FFF",
+            selected: "#97C290FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#000000FF",
             on: "#000000FF",
-            disabled: "#A6E3A1FF",
-            on_disabled: "#537250FF",
-            border: "#A6E3A1FF",
-            disabled_border: "#A6E3A180",
+            disabled: "#A6DA95FF",
+            on_disabled: "#536D4AFF",
+            border: "#A6DA95FF",
+            disabled_border: "#A6DA9580",
         )
       '';
       success_button = raw ''
         (
-            base: "#A6E3A1FF",
-            hover: "#97C999FF",
-            pressed: "#5C7C64FF",
-            selected: "#97C999FF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#02020FFF",
+            base: "#A6DA95FF",
+            hover: "#97C290FF",
+            pressed: "#5B775FFF",
+            selected: "#97C290FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#020210FF",
             on: "#000000FF",
-            disabled: "#A6E3A1FF",
+            disabled: "#A6DA95FF",
             on_disabled: "#00000080",
-            border: "#A6E3A1FF",
-            disabled_border: "#A6E3A180",
+            border: "#A6DA95FF",
+            disabled_border: "#A6DA9580",
         )
       '';
       text_button = raw ''
         (
             base: "#00000000",
-            hover: "#5D627933",
-            pressed: "#12142780",
-            selected: "#5D627933",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
-            divider: "#CBA6F733",
-            on: "#CBA6F7FF",
+            hover: "#5B627B33",
+            pressed: "#10142980",
+            selected: "#5B627B33",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
+            divider: "#C6A0F633",
+            on: "#C6A0F6FF",
             disabled: "#00000000",
-            on_disabled: "#CBA6F7A6",
-            border: "#B7BCD6FF",
-            disabled_border: "#B7BCD680",
+            on_disabled: "#C6A0F6A6",
+            border: "#B5BCD9FF",
+            disabled_border: "#B5BCD980",
         )
       '';
       text_tint = raw ''
-        Some("#CDD6F4FF")
+        Some("#CAD3F5FF")
       '';
       transparent_background = raw ''
         (
-            base: "#1E1E2EC2",
+            base: "#24273AC2",
             component: (
-                base: "#313243C2",
-                hover: "#454554C8",
-                pressed: "#585865CE",
-                selected: "#454554C8",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#393D51C2",
+                hover: "#4B4E60C8",
+                pressed: "#5E6170CE",
+                selected: "#4B4E60C8",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#31324361",
+                disabled: "#393D5161",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#494956CE",
-            on: "#FAFCFFFF",
-            small_widget: "#2B2B3140",
+            divider: "#4E505FCE",
+            on: "#FFFFFFFF",
+            small_widget: "#35353B40",
         )
       '';
       transparent_primary = raw ''
         (
-            base: "#313244FF",
+            base: "#363A4FFF",
             component: (
-                base: "#404254FF",
-                hover: "#404254FF",
-                pressed: "#404254FF",
-                selected: "#404254FF",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#464A60FF",
+                hover: "#464A60FF",
+                pressed: "#464A60FF",
+                selected: "#464A60FF",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#40425480",
+                disabled: "#464A6080",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#5A5B69FF",
+            divider: "#5E6172FF",
             on: "#FFFFFFFF",
-            small_widget: "#3F404640",
+            small_widget: "#47484E40",
         )
       '';
       transparent_secondary = raw ''
         (
-            base: "#45475AFF",
+            base: "#494D64FF",
             component: (
-                base: "#4D4F63FF",
-                hover: "#5F6172FF",
-                pressed: "#717282FF",
-                selected: "#5F6172FF",
-                selected_text: "#CBA6F7FF",
-                focus: "#CBA6F7FF",
+                base: "#53586FFF",
+                hover: "#65687EFF",
+                pressed: "#76798CFF",
+                selected: "#65687EFF",
+                selected_text: "#C6A0F6FF",
+                focus: "#C6A0F6FF",
                 divider: "#FFFFFF33",
                 on: "#FFFFFFFF",
-                disabled: "#4D4F6380",
+                disabled: "#53586F80",
                 on_disabled: "#FFFFFFA6",
-                border: "#B7BCD6FF",
-                disabled_border: "#B7BCD680",
+                border: "#B5BCD9FF",
+                disabled_border: "#B5BCD980",
             ),
-            divider: "#6A6C7BFF",
+            divider: "#6D7183FF",
             on: "#FFFFFFFF",
-            small_widget: "#55565C40",
+            small_widget: "#42434940",
         )
       '';
       warning = raw ''
         (
-            base: "#F9E2AFFF",
-            hover: "#DAC8A4FF",
-            pressed: "#857B6BFF",
-            selected: "#DAC8A4FF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#EED49FFF",
+            hover: "#D1BD98FF",
+            pressed: "#7F7464FF",
+            selected: "#D1BD98FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#000000FF",
             on: "#000000FF",
-            disabled: "#F9E2AFFF",
-            on_disabled: "#7D7158FF",
-            border: "#F9E2AFFF",
-            disabled_border: "#F9E2AF80",
+            disabled: "#EED49FFF",
+            on_disabled: "#776A50FF",
+            border: "#EED49FFF",
+            disabled_border: "#EED49F80",
         )
       '';
       warning_button = raw ''
         (
-            base: "#F9E2AFFF",
-            hover: "#DAC8A4FF",
-            pressed: "#857B6BFF",
-            selected: "#DAC8A4FF",
-            selected_text: "#CBA6F7FF",
-            focus: "#CBA6F7FF",
+            base: "#EED49FFF",
+            hover: "#D1BD98FF",
+            pressed: "#7F7464FF",
+            selected: "#D1BD98FF",
+            selected_text: "#C6A0F6FF",
+            focus: "#C6A0F6FF",
             divider: "#FFFFFFFF",
             on: "#000000FF",
-            disabled: "#F9E2AFFF",
+            disabled: "#EED49FFF",
             on_disabled: "#00000080",
-            border: "#F9E2AFFF",
-            disabled_border: "#F9E2AF80",
+            border: "#EED49FFF",
+            disabled_border: "#EED49F80",
         )
       '';
       window_hint = raw ''
         Some((
-            red: 0.7960785,
-            green: 0.6509804,
-            blue: 0.9686275,
+            red: 0.77647066,
+            green: 0.627451,
+            blue: 0.96470594,
         ))
       '';
   };
 
   builder = {
       accent = raw ''
-        Some("#CBA6F7FF")
+        Some("#C6A0F6FF")
       '';
       bg_color = raw ''
-        Some("#1E1E2EFF")
+        Some("#24273AFF")
       '';
       destructive = raw ''
-        Some("#F38BA8FF")
+        Some("#ED8796FF")
       '';
       neutral_tint = raw ''
-        Some("#7F849CFF")
+        Some("#8087A2FF")
       '';
       palette = raw ''
         Dark((
-            name: "catppuccin-mocha-mauve+round",
-            bright_red: "#F38BA8FF",
-            bright_green: "#A6E3A1FF",
-            bright_orange: "#FAB387FF",
-            gray_1: "#181825FF",
-            gray_2: "#1E1E2EFF",
-            neutral_0: "#11111BFF",
-            neutral_1: "#181825FF",
-            neutral_2: "#1E1E2EFF",
-            neutral_3: "#313244FF",
-            neutral_4: "#45475AFF",
-            neutral_5: "#585B70FF",
-            neutral_6: "#6C7086FF",
-            neutral_7: "#7F849CFF",
-            neutral_8: "#9399B2FF",
-            neutral_9: "#A6ADC8FF",
-            neutral_10: "#BAC2DEFF",
-            accent_blue: "#89B4FAFF",
-            accent_indigo: "#CBA6F7FF",
-            accent_purple: "#B4BEFEFF",
-            accent_pink: "#F5C2E7FF",
-            accent_red: "#F38BA8FF",
-            accent_orange: "#FAB387FF",
-            accent_yellow: "#F9E2AFFF",
-            accent_green: "#A6E3A1FF",
-            accent_warm_grey: "#9399B2FF",
-            ext_warm_grey: "#9399B2FF",
-            ext_orange: "#FAB387FF",
-            ext_yellow: "#F9E2AFFF",
-            ext_blue: "#89B4FAFF",
-            ext_purple: "#B4BEFEFF",
-            ext_pink: "#F5C2E7FF",
-            ext_indigo: "#CBA6F7FF",
+            name: "catppuccin-macchiato-mauve+round",
+            bright_red: "#ED8796FF",
+            bright_green: "#A6DA95FF",
+            bright_orange: "#F5A97FFF",
+            gray_1: "#1E2030FF",
+            gray_2: "#24273AFF",
+            neutral_0: "#181926FF",
+            neutral_1: "#1E2030FF",
+            neutral_2: "#24273AFF",
+            neutral_3: "#363A4FFF",
+            neutral_4: "#494D64FF",
+            neutral_5: "#5B6078FF",
+            neutral_6: "#6E738DFF",
+            neutral_7: "#8087A2FF",
+            neutral_8: "#939AB7FF",
+            neutral_9: "#A5ADCBFF",
+            neutral_10: "#B8C0E0FF",
+            accent_blue: "#8AADF4FF",
+            accent_indigo: "#C6A0F6FF",
+            accent_purple: "#B7BDF8FF",
+            accent_pink: "#F5BDE6FF",
+            accent_red: "#ED8796FF",
+            accent_orange: "#F5A97FFF",
+            accent_yellow: "#EED49FFF",
+            accent_green: "#A6DA95FF",
+            accent_warm_grey: "#939AB7FF",
+            ext_warm_grey: "#939AB7FF",
+            ext_orange: "#F5A97FFF",
+            ext_yellow: "#EED49FFF",
+            ext_blue: "#8AADF4FF",
+            ext_purple: "#B7BDF8FF",
+            ext_pink: "#F5BDE6FF",
+            ext_indigo: "#C6A0F6FF",
         ))
       '';
       primary_container_bg = raw ''
-        Some("#313244FF")
+        Some("#363A4FFF")
       '';
       secondary_container_bg = raw ''
-        Some("#45475AFF")
+        Some("#494D64FF")
       '';
       success = raw ''
-        Some("#A6E3A1FF")
+        Some("#A6DA95FF")
       '';
       text_tint = raw ''
-        Some("#CDD6F4FF")
+        Some("#CAD3F5FF")
       '';
       warning = raw ''
-        Some("#F9E2AFFF")
+        Some("#EED49FFF")
       '';
       window_hint = raw ''
-        Some("#CBA6F7FF")
+        Some("#C6A0F6FF")
       '';
   };
 in
@@ -486,46 +486,47 @@ lib.mkIf osConfig.services.cosmic.enable {
     "com.system76.CosmicTheme.Dark" = { version = 2; entries = theme; };
     "com.system76.CosmicTheme.Dark.Builder" = { version = 2; entries = builder; };
 
-    # The terminal picks its scheme by name; the scheme itself is defined here.
+    # The terminal picks its scheme by name; only this scheme is kept, so the
+    # earlier imported ones disappear from its list.
     "com.system76.CosmicTerm".entries = {
-      syntax_theme_dark = "Catppuccin Mocha";
+      syntax_theme_dark = "Catppuccin Macchiato";
       color_schemes_dark = raw ''
         {
             0: (
-                name: "Catppuccin Mocha",
-                foreground: "#CDD6F4",
-                cursor: "#F5E0DC",
-                bright_foreground: "#CDD6F4",
-                dim_foreground: "#6C7086",
+                name: "Catppuccin Macchiato",
+                foreground: "#CAD3F5",
+                cursor: "#F4DBD6",
+                bright_foreground: "#CAD3F5",
+                dim_foreground: "#6E738D",
                 normal: (
-                    black: "#45475A",
-                    red: "#F38BA8",
-                    green: "#A6E3A1",
-                    yellow: "#F9E2AF",
-                    blue: "#89B4FA",
-                    magenta: "#F5C2E7",
-                    cyan: "#94E2D5",
-                    white: "#BAC2DE",
+                    black: "#494D64",
+                    red: "#ED8796",
+                    green: "#A6DA95",
+                    yellow: "#EED49F",
+                    blue: "#8AADF4",
+                    magenta: "#F5BDE6",
+                    cyan: "#8BD5CA",
+                    white: "#B8C0E0",
                 ),
                 bright: (
-                    black: "#585B70",
-                    red: "#F38BA8",
-                    green: "#A6E3A1",
-                    yellow: "#F9E2AF",
-                    blue: "#89B4FA",
-                    magenta: "#F5C2E7",
-                    cyan: "#94E2D5",
-                    white: "#A6ADC8",
+                    black: "#5B6078",
+                    red: "#ED8796",
+                    green: "#A6DA95",
+                    yellow: "#EED49F",
+                    blue: "#8AADF4",
+                    magenta: "#F5BDE6",
+                    cyan: "#8BD5CA",
+                    white: "#A5ADCB",
                 ),
                 dim: (
-                    black: "#45475A",
-                    red: "#F38BA8",
-                    green: "#A6E3A1",
-                    yellow: "#F9E2AF",
-                    blue: "#89B4FA",
-                    magenta: "#F5C2E7",
-                    cyan: "#94E2D5",
-                    white: "#BAC2DE",
+                    black: "#494D64",
+                    red: "#ED8796",
+                    green: "#A6DA95",
+                    yellow: "#EED49F",
+                    blue: "#8AADF4",
+                    magenta: "#F5BDE6",
+                    cyan: "#8BD5CA",
+                    white: "#B8C0E0",
                 ),
             ),
         }

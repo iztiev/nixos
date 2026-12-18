@@ -45,11 +45,11 @@ with lib;
     # ── Fonts ──
     # What "sans-serif", "serif" and "monospace" mean system-wide (web pages,
     # apps that don't pick a font). Without this everything falls back to DejaVu.
-    # Inter and Source Serif 4 cover Latin and Cyrillic (incl. Kazakh); Noto
+    # Source Sans 3 and Source Serif 4 cover Latin and Cyrillic (incl. Kazakh); Noto
     # fills in the rest (CJK, Arabic, ...) and emoji. Izosevka comes from its
     # own flake input.
     fonts.packages = with pkgs; [
-      inter
+      source-sans
       source-serif
       noto-fonts
       noto-fonts-cjk-sans
@@ -57,7 +57,7 @@ with lib;
       noto-fonts-color-emoji
     ];
     fonts.fontconfig.defaultFonts = {
-      sansSerif = [ "Inter" "Noto Sans" "Noto Sans CJK SC" ];
+      sansSerif = [ "Source Sans 3" "Noto Sans" "Noto Sans CJK SC" ];
       serif = [ "Source Serif 4" "Noto Serif" "Noto Serif CJK SC" ];
       monospace = [ "Izosevka" "Noto Sans Mono" ];
       emoji = [ "Noto Color Emoji" ];

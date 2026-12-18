@@ -29,7 +29,7 @@ modules/
   home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
-secrets/                        # sops files: common.yaml, workstation.yaml (see Secrets)
+secrets/                        # sops files: common, workstation, hosts/<name> (see Secrets)
 .sops.yaml                      # Who can decrypt what: admin key + each host's key
 overlays/default.nix            # Custom nixpkgs overlays (empty stub)
 pkgs/default.nix                # Custom derivations (empty stub)
@@ -241,8 +241,8 @@ sops-nix, with files split by which machines may read them (recipients in `.sops
 | File | Readable by | Contains |
 |---|---|---|
 | `secrets/common.yaml` | every host | user passwords |
-| `secrets/workstation.yaml` | workstations | emails, Nexus, SSH private keys, VLESS, WiFi |
-| `secrets/hosts/<name>.yaml` | that host (none yet) | host-only secrets |
+| `secrets/workstation.yaml` | workstations | emails, Nexus, SSH private keys, VLESS server address/port, WiFi |
+| `secrets/hosts/<hostname>.yaml` | that host | its VLESS client identity (id, email, public key, short id) |
 
 - **Hosts** decrypt with their own SSH host key (`/etc/ssh/ssh_host_ed25519_key`). No shared key sits on any
   machine, so one compromised host exposes only the files it is a recipient of.

@@ -1,4 +1,7 @@
 { config, pkgs, lib, ... }:
+let
+  hostSecrets = ../../secrets/hosts + "/${config.networking.hostName}.yaml";
+in
 {
   options.services.xray-custom.enable =
     lib.mkEnableOption "xray VLESS/REALITY proxy (SOCKS on :10808, HTTP on :10809)";
@@ -7,14 +10,21 @@
     # Install xray package
     environment.systemPackages = with pkgs; [ xray ];
 
-    # Declare VLESS/REALITY secrets (workstation file: only desktops run xray)
-    sops.secrets = lib.mapAttrs (_: s: { sopsFile = ../../secrets/workstation.yaml; } // s) {
-      vless-address = { };
-      vless-port = { };
-      vless-id = { };
-      vless-email = { };
-      vless-public-key = { };
-      vless-short-id = { };
+    # VLESS/REALITY secrets. The server is shared (workstation file); each
+    # machine has its own client identity, in secrets/hosts/<hostname>.yaml.
+    assertions = [{
+      assertion = builtins.pathExists hostSecrets;
+      message = "services.xray-custom: no ${toString hostSecrets} with this machine's "
+        + "vless-id, vless-email, vless-public-key and vless-short-id.";
+    }];
+
+    sops.secrets = {
+      vless-address.sopsFile = ../../secrets/workstation.yaml;
+      vless-port.sopsFile = ../../secrets/workstation.yaml;
+      vless-id.sopsFile = hostSecrets;
+      vless-email.sopsFile = hostSecrets;
+      vless-public-key.sopsFile = hostSecrets;
+      vless-short-id.sopsFile = hostSecrets;
     };
 
     # Create Xray config with SOPS secrets

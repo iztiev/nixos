@@ -8,7 +8,8 @@
     #   secrets/common.yaml       every host: user passwords
     #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
     #                             private keys (+ the git/netrc/npm/pip files
-    #                             built from them), VLESS (xray.nix), WiFi
+    #                             built from them), VLESS server, WiFi
+    #   secrets/hosts/<host>.yaml one machine: its VLESS client identity (xray.nix)
     # The personal part follows this option, and so do Home Manager's
     # secrets-links.nix and git include.
     options.secrets.personal.enable =

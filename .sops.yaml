@@ -16,12 +16,15 @@ creation_rules:
       - age:
           - *admin
           - *rhea
-  # Workstations (roles.desktop): emails, Nexus, SSH private keys, VLESS, WiFi
+  # Workstations (roles.desktop): emails, Nexus, SSH private keys, VLESS server, WiFi
   - path_regex: secrets/workstation\.yaml$
     key_groups:
       - age:
           - *admin
           - *rhea
-  # One host only: secrets/hosts/<name>.yaml, with a rule like
-  #   - path_regex: secrets/hosts/rhea\.yaml$
-  #     key_groups: [{ age: [*admin, *rhea] }]
+  # One host only: secrets/hosts/<hostname>.yaml (e.g. its VLESS client identity)
+  - path_regex: secrets/hosts/rhea\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *rhea

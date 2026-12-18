@@ -51,6 +51,7 @@ hosts/xraya/
   hardware-configuration.nix  # generated at install
   xray-clients.nix            # client names (managed by xraya.sh)
 secrets/hosts/xraya.yaml      # sops: admin key + xraya's host key
+secrets/hostkeys/xraya.yaml   # sops, admin only: xraya's SSH host key, reused on reinstall
 xraya.sh                # clients and deploys
 deploy-hetzner.sh             # (re)install from scratch
 ```
@@ -74,20 +75,17 @@ in `~/.config/sops/age/keys.txt`).
 
 ```bash
 ./xraya.sh list                # names
-./xraya.sh add mom-phone       # new UUID + shortId, prints the vless:// link
+./xraya.sh add mom-phone       # new client, live on xraya, prints the vless:// link
 ./xraya.sh link mom-phone      # print the link again
 ./xraya.sh link mom-phone --qr # as a QR code for phone apps
 ./xraya.sh remove pixel        # revoke (asks first)
 ```
 
-`add` and `remove` only change `hosts/xraya/xray-clients.nix` and the sops
-file. Apply them:
-
-```bash
-git add -A && git commit -m "xray: add mom-phone"
-./xraya.sh deploy
-git push
-```
+`add` and `remove` do the whole job: change `hosts/xraya/xray-clients.nix`
+and the sops file, commit just those two, deploy (one sudo password prompt for
+iztiev on xraya) and push. They refuse to start with other uncommitted
+changes, so nothing unrelated slips into that commit. If the deploy fails, the
+commit stays local: fix it, then `./xraya.sh deploy && git push`.
 
 The link is a credential: send it privately, and `clear` the terminal after
 showing a QR code.
@@ -186,15 +184,16 @@ Hetzner's own systems. So:
    ./deploy-hetzner.sh xraya
    ```
    It takes the IP from the SSH config (`Host xraya`), logs in as root with
-   `~/.ssh/id_hetzner` (passphrase asked once), asks for `WIPE`, removes the
-   old host keys of `xraya` and its IP from `~/.ssh/known_hosts`, makes a
-   new host key, adds it to `.sops.yaml` and re-encrypts the secrets. The
-   system is built on the server, in the installer.
+   `~/.ssh/id_hetzner` (passphrase asked once), asks for `WIPE` and builds the
+   system on the server, in the installer.
    `./deploy-hetzner.sh --kexec-only xraya` only boots the installer and
    shows the disks, without writing anything.
-3. Commit and push what it changed (`.sops.yaml`, `keys/hosts/xraya.pub`,
-   `secrets/`, `hardware-configuration.nix`), then `rebuild` rhea and thea so
-   they trust the new host key.
+3. **Same host key as before** (stored in `secrets/hostkeys/xraya.yaml`,
+   admin key only): nothing in the repo changes, workstations keep trusting
+   xraya, `ssh xraya` just works. The script says so at the end.
+   **First install, or `--new-host-key`:** a new key is made and stored,
+   `.sops.yaml` gets its recipient and the secrets are re-encrypted. Commit
+   and push what it lists, then `rebuild` rhea and thea.
 
 Seafile starts empty; to keep its files, copy `/var/lib/seafile` off first
 and back afterwards (with containers stopped, `rsync -a --numeric-ids`).

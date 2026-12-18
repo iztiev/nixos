@@ -11,7 +11,7 @@ keys:
   # gaia: placeholder (a throwaway key) until install.sh puts its host key here
   - &gaia age1znlpul3ygwkc8324n3jvu365c84uq6n2a5ztsj6670y4spegg50sjnf5zt
   # xraya: placeholder (a throwaway key) until deploy-hetzner.sh puts its host key here
-  - &xraya age1m883pxsjdr93w85cmu555ne238ydwzgzdw64ghleal4sq5ykuvqqn5rknz
+  - &xraya age1ajp4xsyjgzl8qzjk235sf4nwuk6sv0dfxgs6s4fkr04ljasj3ajq6qg2he
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:
@@ -31,6 +31,12 @@ creation_rules:
           - *admin
           - *rhea
           - *thea
+  # Each server's own SSH host key, so a reinstall keeps it (deploy-hetzner.sh).
+  # Admin only: the host has its key on disk already.
+  - path_regex: secrets/hostkeys/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - *admin
   # One host only: secrets/hosts/<hostname>.yaml (its own SSH key id_<host>,
   # its VLESS client identity; xraya: the xray server and Seafile)
   - path_regex: secrets/hosts/rhea\.yaml$

@@ -57,6 +57,13 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Claude Desktop: Anthropic's official .deb, repackaged (unofficial flake).
+    # A bot bumps it to each new release; `nix flake update` picks it up.
+    claude-desktop = {
+      url = "github:aaddrick/claude-desktop-debian";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Private: thea's ASUS-signed DSP firmware, copied from its Windows install.
     # Fetched over SSH, so fetching it needs a key with access to the repo.
     glymur-firmware.url = "git+ssh://git@github.com/iztiev/glymur-firmware";
@@ -77,7 +84,12 @@
           inputs.sops-nix.nixosModules.sops
           inputs.ncalayer.nixosModules.default
           inputs.izosevka.nixosModules.default
-          { nixpkgs.overlays = [ inputs.nix-claude-code.overlays.default ]; }
+          {
+            nixpkgs.overlays = [
+              inputs.nix-claude-code.overlays.default
+              inputs.claude-desktop.overlays.default
+            ];
+          }
 
           home-manager.nixosModules.home-manager
           {

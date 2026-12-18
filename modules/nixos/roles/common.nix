@@ -17,6 +17,24 @@
     "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
   ];
 
+  # ── Store cleanup ──
+  # Weekly: delete system generations older than 30 days and the packages only
+  # they use (the running generation always stays), then hard-link identical
+  # files. Persistent: a run missed while off or asleep happens at next boot.
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+    persistent = true;
+  };
+  nix.optimise = {
+    automatic = true;
+    dates = [ "weekly" ];
+  };
+  # Boot menu entries for GRUB hosts (the Hetzner servers); systemd-boot hosts
+  # set theirs in desktop.nix and hosts/gaia
+  boot.loader.grub.configurationLimit = lib.mkDefault 10;
+
   # ── Memory & disks ──
   # No disk swap: RAM compression (zram) instead
   swapDevices = lib.mkForce [];

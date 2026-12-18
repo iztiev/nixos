@@ -14,7 +14,10 @@
 #                                 machine register again
 #   headscale-derp-private-key    the relay's identity
 # Everything else is state in /var/lib/headscale (db.sqlite: users, machines,
-# their IPs, pre-auth keys): back it up, it can't be rebuilt from this repo.
+# their IPs, pre-auth keys), which can't be rebuilt from this repo. With
+# `backup = true` (services.backup-custom, backup.nix) it is backed up nightly,
+# and restored before Headscale's first start on a fresh install
+# (headscale-restore.service), so a reinstall keeps every machine registered.
 #
 # The machine running Headscale doesn't join its own tailnet: it is managed
 # over public SSH, so a broken mesh can't lock out the machine that fixes it.
@@ -29,6 +32,8 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.headscale-server;
+  stateDir = "/var/lib/headscale";
+  dumpDir = "/var/backup/headscale";
   hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
   secret = name: {
     sopsFile = hostSecrets;
@@ -57,6 +62,12 @@ in
       default = [ ];
       example = [ "iztiev" ];
       description = "Users to create if missing (never deleted from here).";
+    };
+
+    backup = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Back up the database (needs services.backup-custom) and restore it on a fresh install.";
     };
 
     policy = lib.mkOption {
@@ -155,6 +166,63 @@ in
             headscale users create "$user"
           fi
         done
+      '';
+    };
+
+    # ── Backup and restore ──
+    # Nightly: a consistent copy of the live database (sqlite .backup, safe
+    # while Headscale writes), which restic then uploads.
+    services.backup-custom = lib.mkIf cfg.backup {
+      paths = [ dumpDir ];
+      prepareCommand = ''
+        install -d -m 0700 ${dumpDir}
+        ${lib.getExe pkgs.sqlite} ${stateDir}/db.sqlite ".backup '${dumpDir}/db.sqlite'"
+      '';
+    };
+
+    # Fresh install (no database yet): put the latest backup in place before
+    # Headscale starts and would create an empty one. No repository or no
+    # snapshot yet (the very first install) means starting empty; any other
+    # failure (network, password) stops here, and Headscale doesn't start,
+    # rather than start empty and get that backed up over the real one.
+    # To start empty on purpose: sudo -u headscale touch ${stateDir}/db.sqlite
+    systemd.services.headscale-restore = lib.mkIf cfg.backup {
+      description = "Restore the Headscale database from the backup (fresh install only)";
+      before = [ "headscale.service" ];
+      requiredBy = [ "headscale.service" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = "!${stateDir}/db.sqlite";
+      path = [ config.services.backup-custom.restic pkgs.jq pkgs.coreutils ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        TimeoutStartSec = "5min";
+      };
+      script = ''
+        # The network may still be coming up: retry for about 2 minutes
+        for _ in $(seq 12); do
+          rc=0
+          snapshots=$(restic-backup snapshots --json --path ${dumpDir}) || rc=$?
+          case $rc in
+            0) break ;;
+            10) echo "No backup repository yet: starting with an empty database"; exit 0 ;;
+          esac
+          sleep 10
+        done
+        [ "$rc" -eq 0 ] || { echo "Backup repository not readable (restic exit $rc)" >&2; exit 1; }
+        if [ "$(jq 'length' <<<"$snapshots")" -eq 0 ]; then
+          echo "No backup of ${dumpDir} yet: starting with an empty database"
+          exit 0
+        fi
+
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        restic-backup restore latest --path ${dumpDir} --target "$tmp"
+        install -d -m 0750 -o ${config.services.headscale.user} -g ${config.services.headscale.group} ${stateDir}
+        install -m 0640 -o ${config.services.headscale.user} -g ${config.services.headscale.group} \
+          "$tmp${dumpDir}/db.sqlite" ${stateDir}/db.sqlite
+        echo "Restored ${stateDir}/db.sqlite from snapshot $(jq -r 'max_by(.time).short_id' <<<"$snapshots")"
       '';
     };
 

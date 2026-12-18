@@ -63,6 +63,7 @@
     domain = "hs.iztiev.dev";
     baseDomain = "tailnet.internal";   # rhea.tailnet.internal, ...
     users = [ "iztiev" ];
+    backup = true;   # database: nightly to the Storage Box, restored on reinstall
 
     # Who may reach whom. Machines are either iztiev's own (rhea, thea:
     # registered as user iztiev) or servers (gaia, xraya: registered with
@@ -76,6 +77,14 @@
         { action = "accept"; src = [ "tag:server" ]; dst = [ "tag:server:*" ]; }
       ];
     };
+  };
+
+  # ── Backups ──
+  # Nightly restic to the Storage Box, as sub-account u756726-sub1 (base
+  # directory anthea/). What: the Headscale database (backup = true above).
+  services.backup-custom = {
+    enable = true;
+    user = "u756726-sub1";
   };
 
   # iztiev runs the headscale CLI without sudo (users list, nodes list,

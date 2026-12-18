@@ -6,5 +6,6 @@
     ./xray-server.nix
     ./seafile-server.nix
     ./headscale-server.nix
+    ./backup.nix
   ];
 }

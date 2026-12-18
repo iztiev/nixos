@@ -107,7 +107,7 @@ flowchart TB
         bucket[("HEL1 Object Storage<br/>bucket (planned)")]
     end
 
-    storagebox[("Storage Box, FSN1/NBG1<br/>backups (planned)")]
+    storagebox[("Storage Box, Falkenstein<br/>restic backups")]
 
     internet -- "HTTPS" --> caddy
     home -- "deploys over SSH" --> hetzner
@@ -116,6 +116,7 @@ flowchart TB
     internet -. "HTTPS 443, STUN 3478" .-> anthea
     caddy -. "private IP" .-> freya
     freya -.-> bucket
+    anthea -- "restic" --> storagebox
     freya -. "restic" .-> storagebox
 ```
 
@@ -140,4 +141,5 @@ activates it. Every build records its commit: `nixos-version --configuration-rev
 - **anthea:** Headscale on its own public IP (`hosts/anthea`), not behind xraya, so the mesh doesn't
   depend on xraya. Then the machines join it as Tailscale clients.
 - **freya:** Seafile off xraya, files in a HEL1 bucket once Hetzner takes new buckets there again.
-- **Backups:** freya to a Storage Box in FSN1/NBG1 with restic.
+- **Backups:** freya to the same Storage Box (anthea already backs up there, see
+  [`docs/backups.md`](docs/backups.md)).

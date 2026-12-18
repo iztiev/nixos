@@ -19,6 +19,11 @@
 # The machine running Headscale doesn't join its own tailnet: it is managed
 # over public SSH, so a broken mesh can't lock out the machine that fixes it.
 #
+# Users (`users` below) are created by headscale-users.service: Headscale keeps
+# them only in its database, with no config setting for them. It creates the
+# missing ones at every boot and deploy, and never deletes any (remove one
+# with `sudo headscale users destroy --name <name>`).
+#
 # Admin, on the server: sudo headscale users list / nodes list /
 # preauthkeys create --user <id> ...
 { config, lib, pkgs, ... }:
@@ -45,6 +50,13 @@ in
       type = lib.types.str;
       default = "tailnet.internal";
       description = "MagicDNS suffix: machines are <name>.<baseDomain>. Must not contain `domain`.";
+    };
+
+    users = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "[a-z0-9][a-z0-9-]*");
+      default = [ ];
+      example = [ "iztiev" ];
+      description = "Users to create if missing (never deleted from here).";
     };
 
     policy = lib.mkOption {
@@ -109,6 +121,42 @@ in
     };
 
     environment.systemPackages = [ config.services.headscale.package ];
+
+    # Create the missing users, through Headscale's socket once it answers.
+    # Re-run on deploy when the list changes (the script changes).
+    systemd.services.headscale-users = lib.mkIf (cfg.users != [ ]) {
+      description = "Create Headscale users";
+      after = [ "headscale.service" ];
+      requires = [ "headscale.service" ];
+      wantedBy = [ "multi-user.target" ];
+      path = [ config.services.headscale.package pkgs.jq ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        TimeoutStartSec = "3min";
+        User = config.services.headscale.user;
+        Group = config.services.headscale.group;
+      };
+      script = ''
+        # headscale.service is Type=simple: wait until its socket answers
+        # (about 1 min; a call to a server that isn't up takes ~5 s to fail)
+        existing=
+        for _ in $(seq 10); do
+          if existing=$(headscale users list -o json 2>/dev/null); then break; fi
+          existing=
+          sleep 1
+        done
+        [ -n "''${existing:-}" ] || { echo "Headscale doesn't answer" >&2; exit 1; }
+        for user in ${lib.escapeShellArgs cfg.users}; do
+          # An empty list is `null`
+          if jq -e --arg u "$user" 'any(.[]?; .name == $u)' <<<"$existing" >/dev/null; then
+            echo "user $user exists"
+          else
+            headscale users create "$user"
+          fi
+        done
+      '';
+    };
 
     networking.firewall = {
       allowedTCPPorts = [ 80 443 ];

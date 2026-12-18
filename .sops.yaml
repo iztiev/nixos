@@ -13,7 +13,7 @@ keys:
   # xraya: placeholder (a throwaway key) until deploy-hetzner.sh puts its host key here
   - &xraya age1k6hmgeedvcukwxqn55eq0yyths2vr3hn5zm9uy3u6d27wq4uxp8s5jfgt3
   # anthea: placeholder (a throwaway key) until deploy-hetzner.sh puts its host key here
-  - &anthea age1x3hntxkwdwy77mqpq9pkp3a3u3l0gkylel7q970fpzk85lyfgaxst4lxsh
+  - &anthea age1zhpvak8mvjpxxdqk3qgprn8r28f2vzdpz0dcn3vz2xe3qjw27dfq7kgckr
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:

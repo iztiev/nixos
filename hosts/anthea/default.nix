@@ -7,7 +7,6 @@
 # Install (wipes the disk; from a workstation, anthea booted into Hetzner's
 # Rescue or Ubuntu with the id_hetzner key; see docs/hetzner-servers.md):
 #   ./deploy-hetzner.sh anthea
-# Then on anthea, once: sudo headscale users create iztiev
 # Rebuild from a workstation:
 #   nixos-rebuild switch --flake .#anthea --build-host anthea --target-host anthea --sudo --ask-sudo-password
 { ... }:
@@ -63,6 +62,7 @@
     enable = true;
     domain = "hs.iztiev.dev";
     baseDomain = "tailnet.internal";   # rhea.tailnet.internal, ...
+    users = [ "iztiev" ];
 
     # Who may reach whom. Machines are either iztiev's own (rhea, thea:
     # registered as user iztiev) or servers (gaia, xraya: registered with

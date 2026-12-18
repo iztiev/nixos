@@ -20,7 +20,6 @@ home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
 install.sh              install a workstation from a live system
 deploy-hetzner.sh       install a Hetzner server
-save-host-key.sh        store a machine's SSH host key, so reinstalls keep it
 xraya.sh                xraya: its tools and deploys
 docs/                   guides that aren't about one machine
 ```

@@ -31,7 +31,6 @@
 # stay encrypted for it, so a reinstall changes nothing in the repo, and the
 # workstations keep trusting it (keys/hosts/<host>.pub). Only the first
 # install, or --new-host-key, makes a new one.
-# ./save-host-key.sh <host> stores the key of a host installed before this.
 #
 # Otherwise, in order (the disk is wiped only in step 3):
 #   1. reuses the stored SSH host key, or creates (and stores) a new one: the

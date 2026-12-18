@@ -77,8 +77,6 @@ Reboot and pull the USB stick. systemd-boot starts NixOS with the device tree.
 3. **If the install made a new host key** (it says so at the end, and lists the changed files):
    from `~/nixos`, `git add -A && git commit -m "thea: install" && git push`, then `rebuild` rhea
    so it trusts thea's new host key. With the stored key reused there's nothing to commit.
-4. **Once, if thea's key isn't stored yet** (`secrets/hostkeys/thea.yaml` missing): run
-   `./save-host-key.sh` on thea, commit and push, so the next reinstall keeps it.
 
 ## Checking it
 

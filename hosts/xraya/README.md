@@ -59,7 +59,7 @@ Currently:
 | `iztiev.dev` | `/nixos/install.sh` → install.sh on GitHub, `/nixos` → this repo, else 404 |
 
 Planned: services on other servers in the same Hetzner private network,
-proxied by Caddy over their private addresses, which stay off the internet: **anthea** (Headscale) and **freya** (Seafile, then moved off xraya).
+proxied by Caddy over their private addresses, which stay off the internet: **freya** (Seafile, then moved off xraya). (anthea, Headscale, has its own public IP instead.)
 
 ## Files
 

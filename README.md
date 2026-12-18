@@ -75,7 +75,7 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 | **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Podman | installed |
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless container server (Podman) | prepared, not installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
-| **anthea** | Hetzner Cloud | Helsinki, private network | Headscale (mesh VPN control server) | planned |
+| **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `hs.iztiev.dev` (mesh VPN control server, relay, STUN) | prepared, not installed |
 | **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
@@ -95,13 +95,13 @@ flowchart TB
     end
 
     subgraph hetzner["Hetzner, Helsinki"]
-        subgraph xraya["xraya: the only public entry point"]
+        subgraph xraya["xraya: the public web front"]
             caddy["Caddy<br/>HTTP/HTTPS, IPv4 + IPv6"]
             seafile_now["Seafile (for now)<br/>Podman"]
             redirects["iztiev.dev<br/>redirects to GitHub"]
         end
+        anthea["anthea (prepared)<br/>Headscale, own public IP"]
         subgraph private["private network"]
-            anthea["anthea (planned)<br/>Headscale"]
             freya["freya (planned)<br/>Seafile"]
         end
         bucket[("HEL1 Object Storage<br/>bucket (planned)")]
@@ -113,7 +113,7 @@ flowchart TB
     home -- "deploys over SSH" --> hetzner
     caddy -- "Seafile domain" --> seafile_now
     caddy -- "iztiev.dev" --> redirects
-    caddy -. "private IP" .-> anthea
+    internet -. "HTTPS 443, STUN 3478" .-> anthea
     caddy -. "private IP" .-> freya
     freya -.-> bucket
     freya -. "restic" .-> storagebox
@@ -136,6 +136,7 @@ activates it. Every build records its commit: `nixos-version --configuration-rev
 
 ### Planned
 
-- **anthea:** Headscale behind xraya (its relay also needs UDP 3478, which Caddy can't forward).
+- **anthea:** Headscale on its own public IP (`hosts/anthea`), not behind xraya, so the mesh doesn't
+  depend on xraya. Then the machines join it as Tailscale clients.
 - **freya:** Seafile off xraya, files in a HEL1 bucket once Hetzner takes new buckets there again.
 - **Backups:** freya to a Storage Box in FSN1/NBG1 with restic.

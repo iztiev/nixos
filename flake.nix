@@ -134,6 +134,6 @@
         ];
       };
     in {
-      nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" ] mkHost;
+      nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" "anthea" ] mkHost;
     };
 }

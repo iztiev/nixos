@@ -12,6 +12,8 @@ keys:
   - &gaia age1znlpul3ygwkc8324n3jvu365c84uq6n2a5ztsj6670y4spegg50sjnf5zt
   # xraya: placeholder (a throwaway key) until deploy-hetzner.sh puts its host key here
   - &xraya age1k6hmgeedvcukwxqn55eq0yyths2vr3hn5zm9uy3u6d27wq4uxp8s5jfgt3
+  # anthea: placeholder (a throwaway key) until deploy-hetzner.sh puts its host key here
+  - &anthea age1x3hntxkwdwy77mqpq9pkp3a3u3l0gkylel7q970fpzk85lyfgaxst4lxsh
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:
@@ -24,6 +26,7 @@ creation_rules:
           - *thea
           - *gaia
           - *xraya
+          - *anthea
   # Workstations (roles.desktop): emails, Nexus, SSH private keys, VLESS server, WiFi
   - path_regex: secrets/workstation\.yaml$
     key_groups:
@@ -38,7 +41,8 @@ creation_rules:
       - age:
           - *admin
   # One host only: secrets/hosts/<hostname>.yaml (its own SSH key id_<host>,
-  # its VLESS client identity; xraya: the xray server and Seafile)
+  # its VLESS client identity; xraya: the xray server and Seafile;
+  # anthea: Headscale's keys)
   - path_regex: secrets/hosts/rhea\.yaml$
     key_groups:
       - age:
@@ -54,3 +58,8 @@ creation_rules:
       - age:
           - *admin
           - *xraya
+  - path_regex: secrets/hosts/anthea\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *anthea

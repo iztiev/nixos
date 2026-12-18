@@ -1,0 +1,118 @@
+# Headscale: the control server of the fleet's mesh VPN (a self-hosted
+# Tailscale control plane; the machines run the stock Tailscale client).
+#
+# On its own public IP, nothing in front of it:
+#   TCP 443   Headscale (control plane) and its embedded DERP relay, the
+#             fallback path over HTTPS when two machines can't connect directly
+#   TCP 80    Let's Encrypt HTTP-01 for the certificate of `domain`
+#   UDP 3478  STUN: machines learn their public address, for direct connections
+# The only relay is this one (derp.urls = [ ]): no Tailscale-run servers.
+#
+# Secrets, in secrets/hosts/<host>.yaml (generate with
+# `headscale generate private-key`):
+#   headscale-noise-private-key   the server's identity; changing it makes every
+#                                 machine register again
+#   headscale-derp-private-key    the relay's identity
+# Everything else is state in /var/lib/headscale (db.sqlite: users, machines,
+# their IPs, pre-auth keys): back it up, it can't be rebuilt from this repo.
+#
+# The machine running Headscale doesn't join its own tailnet: it is managed
+# over public SSH, so a broken mesh can't lock out the machine that fixes it.
+#
+# Admin, on the server: sudo headscale users list / nodes list /
+# preauthkeys create --user <id> ...
+{ config, lib, pkgs, ... }:
+let
+  cfg = config.services.headscale-server;
+  hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
+  secret = name: {
+    sopsFile = hostSecrets;
+    owner = config.services.headscale.user;
+    restartUnits = [ "headscale.service" ];
+  };
+in
+{
+  options.services.headscale-server = {
+    enable = lib.mkEnableOption "Headscale with its embedded DERP relay, on 443 with its own certificate";
+
+    domain = lib.mkOption {
+      type = lib.types.str;
+      example = "hs.example.com";
+      description = "Public hostname of the server (its DNS A/AAAA records point here).";
+    };
+
+    baseDomain = lib.mkOption {
+      type = lib.types.str;
+      default = "tailnet.internal";
+      description = "MagicDNS suffix: machines are <name>.<baseDomain>. Must not contain `domain`.";
+    };
+
+    policy = lib.mkOption {
+      type = lib.types.attrs;
+      description = "Access policy (Headscale's policy file, as Nix; written out as JSON).";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    sops.secrets.headscale-noise-private-key = secret "headscale-noise-private-key";
+    sops.secrets.headscale-derp-private-key = secret "headscale-derp-private-key";
+
+    services.headscale = {
+      enable = true;
+      # [::] accepts IPv4 too (dual-stack socket)
+      address = "[::]";
+      port = 443;
+      settings = {
+        server_url = "https://${cfg.domain}";
+
+        tls_letsencrypt_hostname = cfg.domain;
+        tls_letsencrypt_challenge_type = "HTTP-01";
+        tls_letsencrypt_listen = ":80";
+
+        noise.private_key_path = config.sops.secrets.headscale-noise-private-key.path;
+
+        derp = {
+          server = {
+            enabled = true;
+            region_id = 999;
+            region_code = config.networking.hostName;
+            region_name = "${config.networking.hostName} (Hetzner)";
+            # Only this tailnet's machines may relay through it
+            verify_clients = true;
+            stun_listen_addr = "0.0.0.0:3478";
+            private_key_path = config.sops.secrets.headscale-derp-private-key.path;
+            automatically_add_embedded_derp_region = true;
+          };
+          urls = [ ];
+          paths = [ ];
+          auto_update_enabled = false;
+        };
+
+        dns = {
+          magic_dns = true;
+          base_domain = cfg.baseDomain;
+          # Machines keep their own DNS (home routers resolve LAN names);
+          # Tailscale only adds the base_domain names
+          override_local_dns = false;
+        };
+
+        policy = {
+          mode = "file";
+          path = pkgs.writeText "headscale-policy.json" (builtins.toJSON cfg.policy);
+        };
+
+        # Versions are pinned by flake.lock; upgrades are deliberate
+        # (0.30 migrates the database irreversibly: back it up first)
+        disable_check_updates = true;
+        logtail.enabled = false;
+      };
+    };
+
+    environment.systemPackages = [ config.services.headscale.package ];
+
+    networking.firewall = {
+      allowedTCPPorts = [ 80 443 ];
+      allowedUDPPorts = [ 3478 ];
+    };
+  };
+}

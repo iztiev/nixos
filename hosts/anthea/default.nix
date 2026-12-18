@@ -1,0 +1,82 @@
+# anthea: Hetzner Cloud x86 server, the control server of the fleet's mesh VPN:
+# Headscale at hs.iztiev.dev, with its own relay (DERP) and STUN
+# (modules/nixos/services/headscale-server.nix). On its own public IP, not
+# behind xraya, so the mesh doesn't depend on xraya.
+# Headless and minimal (roles.minimal). Not a member of the tailnet itself.
+#
+# Install (wipes the disk; from a workstation, anthea booted into Hetzner's
+# Rescue or Ubuntu with the id_hetzner key; see docs/hetzner-servers.md):
+#   ./deploy-hetzner.sh anthea
+# Then on anthea, once: sudo headscale users create iztiev
+# Rebuild from a workstation:
+#   nixos-rebuild switch --flake .#anthea --build-host anthea --target-host anthea --sudo --ask-sudo-password
+{ ... }:
+{
+  imports = [
+    ./hardware-configuration.nix
+    ./disko.nix
+  ];
+
+  nixpkgs.hostPlatform = "x86_64-linux";
+  networking.hostName = "anthea";
+
+  # ── Boot ──
+  # Hetzner Cloud x86 boots with legacy BIOS: GRUB in the BIOS boot partition
+  # (disko.nix fills in boot.loader.grub.devices). The ESP is there too, so
+  # the same disk also boots under UEFI.
+  boot.loader.grub = {
+    enable = true;
+    efiSupport = true;
+    efiInstallAsRemovable = true;
+  };
+
+  # ── Network ──
+  # Values from the Cloud Console, or on the server from Hetzner's metadata:
+  #   curl -s http://169.254.169.254/hetzner/v1/metadata/network-config
+  networking.useDHCP = false;
+  networking.useNetworkd = true;
+  # Public: IPv4 by DHCP (2.29.213.76); IPv6 isn't offered by DHCP or router
+  # advertisements, Hetzner assigns a /64 that is set statically. DNS has
+  # AAAA records for this address (hs.iztiev.dev), so it must be here.
+  systemd.network.networks."10-wan" = {
+    matchConfig.Name = "enp1s0";
+    networkConfig.DHCP = "ipv4";
+    address = [ "2a01:4f9:c015:ff0e::1/64" ];
+    gateway = [ "fe80::1" ];
+    linkConfig.RequiredForOnline = "routable";
+  };
+  # Hetzner private network 10.0.0.0/16, by DHCP, if attached. Headscale
+  # doesn't use it.
+  systemd.network.networks."20-private" = {
+    matchConfig.Name = "enp7s0";
+    networkConfig.DHCP = "ipv4";
+    linkConfig.RequiredForOnline = "no";
+  };
+
+  # Only what the services need: no Home Manager, dev tools, docs, fonts
+  roles.minimal.enable = true;
+
+  # ── Headscale ──
+  # DNS: hs.iztiev.dev A (and AAAA) → anthea, before the first start (Let's
+  # Encrypt checks it).
+  services.headscale-server = {
+    enable = true;
+    domain = "hs.iztiev.dev";
+    baseDomain = "tailnet.internal";   # rhea.tailnet.internal, ...
+
+    # Who may reach whom. Machines are either iztiev's own (rhea, thea:
+    # registered as user iztiev) or servers (gaia, xraya: registered with
+    # tag:server). Anything not allowed here is blocked.
+    policy = {
+      tagOwners."tag:server" = [ "iztiev@" ];
+      acls = [
+        # iztiev's own machines reach everything
+        { action = "accept"; src = [ "iztiev@" ]; dst = [ "*:*" ]; }
+        # servers reach each other, not the workstations
+        { action = "accept"; src = [ "tag:server" ]; dst = [ "tag:server:*" ]; }
+      ];
+    };
+  };
+
+  system.stateVersion = "27.05";
+}

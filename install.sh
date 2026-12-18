@@ -15,7 +15,7 @@
 #      the config still has a placeholder)
 #   3. asks for the sops admin age key and verifies it can decrypt the secrets
 #   4. decrypts the GitHub SSH key from the secrets, for private flake inputs
-#      (thea's glymur-firmware); kept in /tmp only, deleted on exit
+#      (none right now); kept in /tmp only, deleted on exit
 #   5. asks for confirmation, then runs disko (wipes the NixOS disk)
 #   6. copies repo (remote switched to SSH) and network connections into /mnt,
 #      and generates hardware-configuration.nix if the config has a placeholder
@@ -225,7 +225,7 @@ done
 unset AGE_KEY
 
 # ── 4. GitHub key for private inputs ─────────────────────────────────────────
-# Private flake inputs (thea's glymur-firmware) are fetched over SSH, and root
+# Private flake inputs (none right now) are fetched over SSH, and root
 # on the live system has no GitHub key. Use the one from the secrets, for this
 # run only: git (and so Nix's fetcher) picks it up from GIT_SSH_COMMAND.
 step "GitHub SSH key for private flake inputs"

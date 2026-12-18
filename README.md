@@ -113,7 +113,7 @@ The script clones the repo and asks which machine to install (`rhea`, `thea`, â€
 it also checks the Windows disk, and refuses to continue if either is missing, if both point at the same
 device, or if the Windows disk has no EFI partition. It then
 asks you to type the admin age key (shown as you type, so you can check it) and **verifies that it decrypts the secrets before anything is wiped**. Type `WIPE`
-to run disko. It uses the GitHub SSH key from the secrets for private flake inputs (thea's `glymur-firmware`),
+to run disko. It uses the GitHub SSH key from the secrets for private flake inputs (none right now),
 for this run only. It copies the repo and the WiFi connection into `/mnt`, generates
 `hardware-configuration.nix` if the machine's is still a placeholder, creates the new system's SSH host key,
 makes it a recipient in `.sops.yaml` and re-encrypts `secrets/` with the admin key, checks that the host key

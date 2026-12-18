@@ -187,19 +187,24 @@
         "type": "github"
       }
     },
-    "glymur-firmware": {
+    "glymur-flake": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "zenbook-a16-linux": "zenbook-a16-linux"
+      },
       "locked": {
-        "lastModified": 1797575308,
-        "narHash": "sha256-6Bt6Bbx9aK/jVTu90QGZDnFzsEFmfc8EKVO+LQZm+EU=",
-        "ref": "refs/heads/main",
-        "rev": "0fa0ff0b6645fdaeaccdfa43e441fc09b7696885",
-        "revCount": 1,
-        "type": "git",
-        "url": "ssh://git@github.com/iztiev/glymur-firmware"
+        "lastModified": 1797545357,
+        "narHash": "sha256-RhpA4CDhbZqhPzp0n0MZBwaqTzham86MwC4d41azQiE=",
+        "owner": "burk3",
+        "repo": "glymur-flake",
+        "rev": "aa9cb2b9da59d5eb582c83481c54a171769cafd1",
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "ssh://git@github.com/iztiev/glymur-firmware"
+        "owner": "burk3",
+        "repo": "glymur-flake",
+        "rev": "aa9cb2b9da59d5eb582c83481c54a171769cafd1",
+        "type": "github"
       }
     },
     "home-manager": {
@@ -269,7 +274,7 @@
       "inputs": {
         "bun2nix": "bun2nix",
         "flake-parts": "flake-parts_2",
-        "nixpkgs": "nixpkgs",
+        "nixpkgs": "nixpkgs_2",
         "systems": "systems"
       },
       "locked": {
@@ -309,16 +314,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796459985,
-        "narHash": "sha256-AZFmkgxVzf8pAhn1IBXYyU2NJbHI5o0zg+6ptEIfHbA=",
+        "lastModified": 1792094642,
+        "narHash": "sha256-zp8ToDMnqZcu4o4IH9pdwXFXGp7yLm/M0dEnNWnyd7I=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "81aaf405385a4a2b475fa9983647adf5e057f87b",
+        "rev": "fe13242281a67641c0102cdb1087f0ebe586c7df",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixpkgs-unstable",
+        "ref": "nixos-unstable",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -340,6 +345,22 @@
       }
     },
     "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1796459985,
+        "narHash": "sha256-AZFmkgxVzf8pAhn1IBXYyU2NJbHI5o0zg+6ptEIfHbA=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "81aaf405385a4a2b475fa9983647adf5e057f87b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_3": {
       "locked": {
         "lastModified": 1797460341,
         "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
@@ -405,13 +426,13 @@
         "cosmic-manager": "cosmic-manager",
         "disko": "disko",
         "firefox-addons": "firefox-addons",
-        "glymur-firmware": "glymur-firmware",
+        "glymur-flake": "glymur-flake",
         "home-manager": "home-manager",
         "izosevka": "izosevka",
         "lanzaboote": "lanzaboote",
         "llm-agents": "llm-agents",
         "ncalayer": "ncalayer",
-        "nixpkgs": "nixpkgs_2",
+        "nixpkgs": "nixpkgs_3",
         "nixpkgs-stable": "nixpkgs-stable",
         "plasma-manager": "plasma-manager",
         "sops-nix": "sops-nix"
@@ -485,6 +506,22 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "zenbook-a16-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792340394,
+        "narHash": "sha256-6EJ/COv4QVnAaNLvENAHvqIc2EKJJR2xAB6OZnEOS+g=",
+        "owner": "FixItFoundry",
+        "repo": "zenbook-a16-linux",
+        "rev": "834fc4e48f9e01787442ad5515ab8e5aada15b0c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "FixItFoundry",
+        "repo": "zenbook-a16-linux",
         "type": "github"
       }
     }

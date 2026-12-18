@@ -59,9 +59,13 @@
     # (roles/common.nix) only has builds made with their nixpkgs.
     llm-agents.url = "github:numtide/llm-agents.nix";
 
-    # Private: thea's ASUS-signed DSP firmware, copied from its Windows install.
-    # Fetched over SSH, so fetching it needs a key with access to the repo.
-    glymur-firmware.url = "git+ssh://git@github.com/iztiev/glymur-firmware";
+    # thea's hardware support (ASUS Zenbook A16, Snapdragon X2): patched kernel,
+    # device tree, firmware (fetched from ASUS's public driver package), audio.
+    # Pinned to a commit: every bump recompiles the kernel on thea, so bump it
+    # deliberately (change the rev), not with every `update`. Its own nixpkgs
+    # (no follows): the kernel is built with it (hosts/thea), so a system
+    # nixpkgs update doesn't rebuild the kernel either.
+    glymur-flake.url = "github:burk3/glymur-flake/aa9cb2b9da59d5eb582c83481c54a171769cafd1";
   };
 
   outputs = inputs@{ self, nixpkgs, home-manager, firefox-addons, plasma-manager, ... }:

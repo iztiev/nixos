@@ -9,7 +9,7 @@
 #   ./deploy-hetzner.sh anthea
 # Rebuild from a workstation:
 #   nixos-rebuild switch --flake .#anthea --build-host anthea --target-host anthea --sudo --ask-sudo-password
-{ ... }:
+{ config, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -77,6 +77,11 @@
       ];
     };
   };
+
+  # iztiev runs the headscale CLI without sudo (users list, nodes list,
+  # preauthkeys create): the group can use its socket in /run/headscale. That
+  # is full admin over the tailnet, fine on a server only iztiev uses.
+  users.users.iztiev.extraGroups = [ config.services.headscale.group ];
 
   system.stateVersion = "27.05";
 }

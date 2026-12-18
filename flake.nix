@@ -56,6 +56,10 @@
       url = "github:ryoppippi/nix-claude-code";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Private: thea's ASUS-signed DSP firmware, copied from its Windows install.
+    # Fetched over SSH, so fetching it needs a key with access to the repo.
+    glymur-firmware.url = "git+ssh://git@github.com/iztiev/glymur-firmware";
   };
 
   outputs = inputs@{ self, nixpkgs, home-manager, firefox-addons, plasma-manager, ... }:

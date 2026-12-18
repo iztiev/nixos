@@ -28,3 +28,10 @@ creation_rules:
       - age:
           - *admin
           - *rhea
+  # thea isn't installed yet, so it has no host key: admin only for now. At
+  # install, add `&thea` under keys, add *thea here and to common/workstation,
+  # then `sops updatekeys -y` those three files.
+  - path_regex: secrets/hosts/thea\.yaml$
+    key_groups:
+      - age:
+          - *admin

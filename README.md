@@ -16,7 +16,7 @@ hosts/
     hardware-configuration.nix  # Kernel modules / CPU only (filesystems come from disko)
     disko.nix                   # Disk layout of the Patriot NVMe (ESP + ext4 root)
     home/                       # rhea-only Home Manager parts (monitor layouts)
-  thea/                         # ASUS Zenbook A16, Snapdragon X2 (aarch64): skeleton, not installed yet
+  thea/                         # ASUS Zenbook A16, Snapdragon X2 (aarch64), whole disk: skeleton, not installed yet
 modules/
   nixos/                        # Shared; each feature is off until a host enables it
     default.nix                 # Imports every module below
@@ -283,7 +283,8 @@ COSMIC settings (keyboard `us`/`ru` with Alt+Shift, mouse, display, dock) are se
 ```bash
 # Rebuild and activate
 rebuild
-# (alias for: sudo nixos-rebuild switch --flake ~/nixos, which picks the config named after the hostname)
+# (alias for: nixos-rebuild switch --flake ~/nixos --sudo, which picks the config named after the
+#  hostname, and evaluates as you, so private inputs are fetched with your SSH key)
 
 # Update all flake inputs
 update

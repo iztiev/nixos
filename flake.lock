@@ -137,6 +137,21 @@
         "type": "github"
       }
     },
+    "glymur-firmware": {
+      "locked": {
+        "lastModified": 1797575308,
+        "narHash": "sha256-6Bt6Bbx9aK/jVTu90QGZDnFzsEFmfc8EKVO+LQZm+EU=",
+        "ref": "refs/heads/main",
+        "rev": "0fa0ff0b6645fdaeaccdfa43e441fc09b7696885",
+        "revCount": 1,
+        "type": "git",
+        "url": "ssh://git@github.com/iztiev/glymur-firmware"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/iztiev/glymur-firmware"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -323,6 +338,7 @@
         "cosmic-manager": "cosmic-manager",
         "disko": "disko",
         "firefox-addons": "firefox-addons",
+        "glymur-firmware": "glymur-firmware",
         "home-manager": "home-manager",
         "izosevka": "izosevka",
         "lanzaboote": "lanzaboote",

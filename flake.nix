@@ -62,11 +62,8 @@
     nixosConfigurations.rhea = nixpkgs.lib.nixosSystem {
       specialArgs = { inherit inputs; };
       modules = [
-        { nixpkgs.hostPlatform = "x86_64-linux"; }
-        ./nixos/hardware-configuration.nix
+        ./hosts/rhea
         inputs.disko.nixosModules.disko
-        ./nixos/disko.nix
-        ./nixos/configuration.nix
         ./modules/nixos
 
         inputs.lanzaboote.nixosModules.lanzaboote

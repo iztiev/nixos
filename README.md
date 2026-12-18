@@ -10,19 +10,23 @@ NixOS 25.11 flakes-based system configuration for host **rhea**.
 
 ```
 flake.nix                       # All inputs + nixosConfigurations.rhea
-nixos/
-  configuration.nix             # Core system config
-  hardware-configuration.nix    # Kernel modules / CPU only (filesystems come from disko)
-  disko.nix                     # Disk layout of the Patriot NVMe (ESP + ext4 root)
+hosts/
+  rhea/
+    default.nix                 # rhea's system config: turns on the modules it uses
+    hardware-configuration.nix  # Kernel modules / CPU only (filesystems come from disko)
+    disko.nix                   # Disk layout of the Patriot NVMe (ESP + ext4 root)
 modules/
-  nixos/
-    default.nix                 # Imports nvidia + desktop + secure-boot
-    nvidia.nix                  # NVIDIA RTX 4080 Super, open module, Wayland vars
+  nixos/                        # Shared; each feature is off until a host enables it
+    default.nix                 # Imports every module below
+    nvidia.nix                  # NVIDIA, open module, Wayland vars (hardware.nvidia-custom.enable)
+    secure-boot.nix             # Lanzaboote replaces systemd-boot (boot.secure-boot.enable)
+    printer-scanner.nix         # CUPS, Epson drivers, scanning (services.printer-scanner.enable)
+    sops.nix                    # Age key + passwords; personal secrets (secrets.personal.enable)
+    never-sleep.nix             # No suspend/hibernate at all (services.never-sleep.enable)
     kde.nix                     # KDE Plasma 6 + Plasma Login Manager (services.kde.enable)
     cosmic.nix                  # COSMIC + COSMIC Greeter (services.cosmic.enable)
-    secure-boot.nix             # lanzaboote replaces systemd-boot
-  home-manager/
-    default.nix                 # Empty — reserved for shared HM modules
+    …                           # docker, steam, woeusb, xray
+  home-manager/                 # Shared Home Manager modules (desktop ones follow the options above)
 home-manager/
   home.nix                      # iztiev user: packages, Firefox, git, bash
 overlays/default.nix            # Custom nixpkgs overlays (empty stub)
@@ -38,7 +42,7 @@ pkgs/default.nix                # Custom derivations (empty stub)
 | NixOS | Patriot P400L 4TB | **wiped** and reinstalled |
 | Windows 11 | Samsung SSD 980 1TB | left alone: own ESP, boots natively |
 
-The disk layout is declared in `nixos/disko.nix` (GPT: 2G ESP + ext4 root, no encryption). disko
+The disk layout is declared in `hosts/rhea/disko.nix` (GPT: 2G ESP + ext4 root, no encryption). disko
 partitions the disk at install time and generates `fileSystems` for the running system, so there's
 nothing to hand-edit in `hardware-configuration.nix`.
 
@@ -115,7 +119,7 @@ Both of these must exist, and point at different disks:
 
 | Path | Must be | Used by |
 |---|---|---|
-| `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `nixos/disko.nix` |
+| `nvme-Patriot_P400L_4000GB_P400LDDBA25050890007` | the **4TB Patriot** (gets wiped) | `hosts/rhea/disko.nix` |
 | `nvme-eui.002538db31a00ce3` | the **1TB Samsung** (Windows) | `WIN_DISK` in `install.sh` (kept, never wiped) |
 
 If a name differs, fix it in `/tmp/nixos` before continuing. **Never run disko until the Patriot path is right.**
@@ -210,7 +214,7 @@ whose keys were enrolled.
 
 ## Switching desktop (KDE ↔ COSMIC)
 
-In `nixos/configuration.nix`, enable exactly one (an assertion stops you from enabling both):
+In `hosts/rhea/default.nix`, enable exactly one (an assertion stops you from enabling both):
 
 ```nix
 services.kde.enable = false;

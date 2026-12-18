@@ -1,4 +1,4 @@
-{ pkgs, osConfig, ... }: {
+{ pkgs, lib, osConfig, ... }: {
   imports = [
     ./go.nix
     ./python.nix
@@ -22,10 +22,10 @@
   # ── Git ──
   programs.git = {
     enable = true;
-    # user.email comes from the sops template /run/secrets/rendered/gitconfig-email
-    includes = [
-      { path = osConfig.sops.templates."gitconfig-email".path; }
-    ];
+    # user.email comes from the sops template /run/secrets/rendered/gitconfig-email,
+    # on hosts with the personal secrets (modules/nixos/sops.nix)
+    includes = lib.optional osConfig.secrets.personal.enable
+      { path = osConfig.sops.templates."gitconfig-email".path; };
     settings = {
       user.name = "Timur Izmagambetov";
       init.defaultBranch = "main";

@@ -1,4 +1,4 @@
-{ config, osConfig, ... }:
+{ config, lib, osConfig, ... }:
 let
   # sops-nix (system level) keeps secrets in /run/secrets, owned by iztiev.
   # Home Manager links them into $HOME, so every directory on the way
@@ -8,7 +8,8 @@ let
   secret = name: link osConfig.sops.secrets.${name}.path;
   template = name: link osConfig.sops.templates.${name}.path;
 in
-{
+# Only where the host decrypts the personal secrets (modules/nixos/sops.nix).
+lib.mkIf osConfig.secrets.personal.enable {
   home.file = {
     ".ssh/id_dilcher" = secret "private_keys/id_dilcher";
     ".ssh/id_github" = secret "private_keys/id_github";

@@ -1,4 +1,7 @@
 { config, pkgs, lib, ... }:
+
+with lib;
+
 let
   # Script to set printer quality defaults
   # Run once after adding a printer to apply best-quality defaults
@@ -32,42 +35,47 @@ let
   '';
 in
 {
-  # ── Printing (CUPS) ──
-  services.printing = {
-    enable = true;
-    drivers = with pkgs; [
-      cups-filters
-      epson-escpr             # Epson ESC/P-R driver (L-series EcoTank, older models)
-      epson-escpr2            # Epson ESC/P-R 2 driver (newer models)
-      # Note: gutenprint intentionally excluded — it provides generic PPDs that
-      # can override Epson's native driver and reduce print quality
+  options.services.printer-scanner.enable =
+    mkEnableOption "CUPS printing with Epson drivers, network discovery and scanning tools";
+
+  config = mkIf config.services.printer-scanner.enable {
+    # ── Printing (CUPS) ──
+    services.printing = {
+      enable = true;
+      drivers = with pkgs; [
+        cups-filters
+        epson-escpr             # Epson ESC/P-R driver (L-series EcoTank, older models)
+        epson-escpr2            # Epson ESC/P-R 2 driver (newer models)
+        # Note: gutenprint intentionally excluded — it provides generic PPDs that
+        # can override Epson's native driver and reduce print quality
+      ];
+
+      # Set A4 as default paper size
+      extraConf = ''
+        DefaultPaperSize A4
+      '';
+    };
+
+    # Set system-wide paper size to A4
+    environment.etc."papersize".text = "a4";
+
+    # Enable Avahi for network printer discovery
+    services.avahi = {
+      enable = true;
+      nssmdns4 = true;
+      openFirewall = true;
+    };
+
+    # Add user to scanner group
+    users.users.iztiev.extraGroups = [ "scanner" "lp" ];
+
+    # ── Printer/Scanner Management Applications ──
+    environment.systemPackages = with pkgs; [
+      system-config-printer  # GUI for managing printers
+      simple-scan            # Simple scanning application
+      libpaper               # Paper size configuration library
+      setPrinterQuality      # Script to apply high-quality print defaults
+      # epsonscan2 GUI is installed via hardware.sane.extraBackends above
     ];
-
-    # Set A4 as default paper size
-    extraConf = ''
-      DefaultPaperSize A4
-    '';
   };
-
-  # Set system-wide paper size to A4
-  environment.etc."papersize".text = "a4";
-
-  # Enable Avahi for network printer discovery
-  services.avahi = {
-    enable = true;
-    nssmdns4 = true;
-    openFirewall = true;
-  };
-
-  # Add user to scanner group
-  users.users.iztiev.extraGroups = [ "scanner" "lp" ];
-
-  # ── Printer/Scanner Management Applications ──
-  environment.systemPackages = with pkgs; [
-    system-config-printer  # GUI for managing printers
-    simple-scan            # Simple scanning application
-    libpaper               # Paper size configuration library
-    setPrinterQuality      # Script to apply high-quality print defaults
-    # epsonscan2 GUI is installed via hardware.sane.extraBackends above
-  ];
 }

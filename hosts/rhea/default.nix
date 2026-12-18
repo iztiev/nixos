@@ -1,12 +1,31 @@
+# rhea: the desktop. AMD CPU, NVIDIA RTX 4080 Super, Windows on a second SSD.
 { config, pkgs, lib, inputs, ... }:
 {
+  imports = [
+    ./hardware-configuration.nix
+    ./disko.nix
+  ];
+
+  nixpkgs.hostPlatform = "x86_64-linux";
+
   # ── Nix Settings ──
   nixpkgs.config.allowUnfree = true;
   nixpkgs.config.permittedInsecurePackages = [
     "electron-39.8.10"
   ];
-  nixpkgs.overlays = [ (import ../overlays/default.nix { inherit inputs; system = "x86_64-linux"; }) ];
+  nixpkgs.overlays = [ (import ../../overlays/default.nix { inherit inputs; system = "x86_64-linux"; }) ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  # ── Hardware & features (modules/nixos, all off by default) ──
+  hardware.nvidia-custom.enable = true;
+  boot.secure-boot.enable = true;          # Lanzaboote; replaces systemd-boot below
+  services.printer-scanner.enable = true;
+  secrets.personal.enable = true;
+
+  # ── Never sleep ──
+  # No suspend or hibernate at all, including COSMIC's idle suspend
+  # (modules/nixos/never-sleep.nix). The screen still turns off when idle.
+  services.never-sleep.enable = true;
 
   # ── Boot ──
   boot.loader.efi.canTouchEfiVariables = true;
@@ -195,7 +214,6 @@
     curl
     gnumake
     openssl
-    nvidia-vaapi-driver # Hardware video acceleration
 
     # "Stop NCALayer" in the app launcher. NCALayer's only quit option is in its
     # tray icon menu, which isn't always available (no tray, or a tray-less session).

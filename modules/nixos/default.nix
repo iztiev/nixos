@@ -10,5 +10,6 @@
     ./docker.nix
     ./woeusb.nix
     ./xray.nix
+    ./never-sleep.nix
   ];
 }

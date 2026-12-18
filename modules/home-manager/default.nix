@@ -8,6 +8,7 @@
     ./slack/default.nix
     ./kde/default.nix
     ./ssh/default.nix
+    ./update/default.nix
     ./secrets-links.nix
   ];
 }

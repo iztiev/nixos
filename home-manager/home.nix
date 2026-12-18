@@ -72,7 +72,6 @@
       # SSH key, so it couldn't fetch private inputs (thea's glymur-firmware).
       rebuild = "nixos-rebuild switch --flake ~/nixos --sudo";
       rebuild-home = "nixos-rebuild switch --flake ~/nixos --sudo";
-      update = "nix flake update --flake ~/nixos";
       cleanup = "sudo nix-env --delete-generations +2 --profile /nix/var/nix/profiles/system && nix-env --delete-generations +2 && sudo nix-collect-garbage -d && before=$(du -sb /nix/store | cut -f1) && sudo nix store optimise && after=$(du -sb /nix/store | cut -f1) && saved=$((before-after)) && echo Optimise freed: $(numfmt --to=iec-i --suffix=B $saved)";
       ytd = "yt-dlp --cookies-from-browser firefox -f 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio' --merge-output-format mp4";
     };

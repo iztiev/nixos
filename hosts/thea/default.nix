@@ -42,6 +42,14 @@
   hardware.asus-zenbook-a16.kernel.pkgs =
     inputs.glymur-flake.inputs.nixpkgs.legacyPackages.aarch64-linux;
 
+  # Speakers sounded thin next to Windows (no bass, highs forward). Woofers
+  # reach lower (flake default high-pass 100 Hz) and the tweeters are 3 dB
+  # quieter. Not lower than ~70 Hz: Linux runs no speaker protection here.
+  hardware.asus-zenbook-a16.audio.speakers = {
+    wooferHighpassHz = 70;
+    tweeterGainDb = -3;
+  };
+
   # Secure Boot stays off: Lanzaboote can't load a device tree yet, and the
   # devicetree line systemd-boot uses isn't signature-checked anyway.
   # (boot.secure-boot.enable is off by default.)

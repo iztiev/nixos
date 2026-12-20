@@ -33,10 +33,5 @@ with lib;
       HandleLidSwitchExternalPower = "ignore";
       HandleLidSwitchDocked = "ignore";
     };
-
-    # Always on the charger: the CPU's performance governor (top clock,
-    # boosting at once) instead of the kernel's default. A host with its own
-    # profile switching (thea: system76-power by power source) sets it there.
-    powerManagement.cpuFreqGovernor = mkDefault "performance";
   };
 }

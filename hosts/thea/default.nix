@@ -103,8 +103,7 @@
   ];
 
   # Power profile by power source: Balanced on the charger (schedutil, full
-  # clock range; Performance in the "llm" entry, roles.homeServer: CPUs held
-  # at top clock, PCI devices never suspended), Power Saver on battery (conservative, at most 50% of the top
+  # clock range), Power Saver on battery (conservative, at most 50% of the top
   # clock). Set at boot and whenever a charger is plugged in or out; a profile
   # picked by hand in the battery applet lasts until the next plug change.
   # The charger shows up as the power supply of the USB-C port it's plugged
@@ -113,12 +112,11 @@
   # "Mains"): qcom-battmgr-usb sends ~30 change events a second for a while
   # after plugging, which would start this service over and over.
   systemd.services.power-profile-auto = let
-    onCharger = if config.roles.homeServer.enable then "performance" else "balanced";
     script = pkgs.writeShellScript "power-profile-auto" ''
       want=battery
       for p in /sys/class/power_supply/*; do
         [ "$(cat "$p/type")" = Battery ] && continue
-        [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=${onCharger}
+        [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=balanced
       done
       s76=${pkgs.system76-power}/bin/system76-power
       # Only on a change (system76-power ignores a same-profile request
@@ -132,7 +130,7 @@
       fi
     '';
   in {
-    description = "${onCharger} on the charger, battery profile on battery";
+    description = "Balanced on the charger, Power Saver on battery";
     after = [ "system76-power.service" "post-resume.target" ];
     requires = [ "system76-power.service" ];
     # Also after sleep: the charger may have been plugged in or out meanwhile.

@@ -18,7 +18,8 @@
 
   # Home Manager parts that only fit thea: its screen at 125%, 60 Hz; no idle
   # sleep, screen-off or lock while on the charger.
-  home-manager.users.iztiev.imports = [
+  # (Not in the "llm" boot entry, which has no COSMIC: see the end.)
+  home-manager.users.iztiev.imports = lib.optionals config.services.cosmic.enable [
     ./home/cosmic-displays.nix
     ./home/cosmic-awake-on-ac.nix
   ];
@@ -102,7 +103,8 @@
   ];
 
   # Power profile by power source: Balanced on the charger (schedutil, full
-  # clock range), Power Saver on battery (conservative, at most 50% of the top
+  # clock range; Performance in the "llm" entry, roles.homeServer: CPUs held
+  # at top clock, PCI devices never suspended), Power Saver on battery (conservative, at most 50% of the top
   # clock). Set at boot and whenever a charger is plugged in or out; a profile
   # picked by hand in the battery applet lasts until the next plug change.
   # The charger shows up as the power supply of the USB-C port it's plugged
@@ -111,11 +113,12 @@
   # "Mains"): qcom-battmgr-usb sends ~30 change events a second for a while
   # after plugging, which would start this service over and over.
   systemd.services.power-profile-auto = let
+    onCharger = if config.roles.homeServer.enable then "performance" else "balanced";
     script = pkgs.writeShellScript "power-profile-auto" ''
       want=battery
       for p in /sys/class/power_supply/*; do
         [ "$(cat "$p/type")" = Battery ] && continue
-        [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=balanced
+        [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && want=${onCharger}
       done
       s76=${pkgs.system76-power}/bin/system76-power
       # Only on a change (system76-power ignores a same-profile request
@@ -129,7 +132,7 @@
       fi
     '';
   in {
-    description = "Balanced on the charger, Power Saver on battery";
+    description = "${onCharger} on the charger, battery profile on battery";
     after = [ "system76-power.service" "post-resume.target" ];
     requires = [ "system76-power.service" ];
     # Also after sleep: the charger may have been plugged in or out meanwhile.
@@ -182,6 +185,30 @@
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): thea.ts.iztiev.dev ──
   services.tailnet.enable = true;
+
+  # ── "llm" boot entry: headless model runner ──
+  # A second boot menu entry, "thea (llm)": no desktop, used over SSH and the
+  # tailnet (roles/home-server.nix, as gaia), all memory for the model.
+  # Switch without a reboot:
+  #   sudo /run/current-system/specialisation/llm/bin/switch-to-configuration switch
+  # and back: sudo /nix/var/nix/profiles/system/bin/switch-to-configuration switch
+  specialisation.llm.configuration = {
+    system.nixos.tags = [ "llm" ];
+
+    roles.desktop.enable = lib.mkForce false;
+    roles.homeServer.enable = true;
+    services.cosmic.enable = lib.mkForce false;
+    hardware.asus-zenbook-a16.audio.enable = lib.mkForce false;
+
+    # From roles.desktop, still needed here: Wi-Fi (its saved networks are
+    # NetworkManager/iwd state on disk, shared with the desktop entry).
+    networking.networkmanager.enable = true;
+    networking.networkmanager.wifi.backend = "iwd";
+    networking.wireless.enable = false;
+
+    # COSMIC brought system76-power; power-profile-auto (above) needs it.
+    hardware.system76.power-daemon.enable = true;
+  };
 
   system.stateVersion = "27.05";
 }

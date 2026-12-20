@@ -1,6 +1,6 @@
 # gaia: MacBook Pro 16" 2019 (MacBookPro16,1: i9-9980HK, 32 GB, Apple T2),
-# headless container server (rootless Podman). No GUI at all (no
-# roles.desktop), lid closed, wired Ethernet through a USB-C adapter.
+# headless container server (rootless Podman). roles.homeServer: no GUI,
+# always on, lid closed. Wired Ethernet through a USB-C adapter.
 #
 # Disk: NixOS only, macOS removed (disko.nix).
 { config, pkgs, lib, inputs, ... }:
@@ -37,20 +37,10 @@
   hardware.apple-t2.firmware.enable = false;
   hardware.enableRedistributableFirmware = true;   # i915 GuC/HuC, amdgpu
 
-  # ── Boot ──
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.systemd-boot.configurationLimit = 10;
-  boot.loader.efi.canTouchEfiVariables = true;
-  # The screen turns off after a minute (it's never looked at).
-  boot.kernelParams = [ "consoleblank=60" ];
+  # Boot loader, no sleep, lid ignored, screen blanking: roles/home-server.nix
+  roles.homeServer.enable = true;
 
   # ── Always on ──
-  services.never-sleep.enable = true;
-  services.logind.settings.Login = {
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
-    HandleLidSwitchDocked = "ignore";
-  };
   # Always on the charger: hold the battery at 80% (the t2linux kernel's
   # charge limiter). Check: cat /sys/class/power_supply/*/charge_control_end_threshold
   services.udev.extraRules = ''

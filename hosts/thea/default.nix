@@ -72,10 +72,15 @@
   # Charge to 80% only: a laptop mostly on the charger keeps its battery
   # healthier. Set as the battery appears (it comes up late, once the ADSP
   # firmware runs). system76-power can't do it here: it only knows System76
-  # firmware. For a full charge once:
-  #   echo 100 | sudo tee /sys/class/power_supply/qcom-battmgr-bat/charge_control_end_threshold
+  # firmware.
+  #
+  # Testing (2026-12-20): 85 here, because with 80 the firmware stopped at
+  # 75% (= 80 minus the driver's 5% delta), and it ignored every later
+  # write after boot (even 100: "Not charging", 0 W). Theory: it honours
+  # only the first request after the ADSP starts, and stops at target - 5.
+  # If thea now stops at 80%, keep 85; if not, the limit is the firmware's.
   services.udev.extraRules = ''
-    SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="80"
+    SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="85"
     SUBSYSTEM=="power_supply", KERNEL=="ucsi-source-psy-*|qcom-battmgr-ac", RUN+="${pkgs.systemd}/bin/systemctl start --no-block power-profile-auto.service"
   '';
 

@@ -28,7 +28,9 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/iztiev/nixos"
-# Remote for the installed copy: push over SSH (keys exist only after first boot)
+# Remote for the installed copy: fetch over HTTPS (public repo, works with no
+# key, as on servers like gaia), push over SSH (workstations have the GitHub
+# key after first boot)
 REPO_SSH_URL="git@github.com:iztiev/nixos.git"
 SRC=/tmp/nixos
 USER_NAME=iztiev
@@ -269,7 +271,7 @@ DST="/mnt/home/$USER_NAME/nixos"
 mkdir -p "/mnt/home/$USER_NAME"
 cp -a "$SRC" "$DST"
 "${NIX[@]}" shell nixpkgs#git -c \
-  git -C "$DST" remote set-url origin "$REPO_SSH_URL"
+  git -C "$DST" remote set-url --push origin "$REPO_SSH_URL"
 
 if compgen -G "/etc/NetworkManager/system-connections/*.nmconnection" >/dev/null; then
   mkdir -p /mnt/etc/NetworkManager/system-connections

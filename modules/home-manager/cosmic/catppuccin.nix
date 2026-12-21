@@ -1,7 +1,7 @@
 { lib, pkgs, osConfig, ... }:
 
 # Catppuccin Macchiato, Mauve accent (github.com/catppuccin/cosmic-desktop),
-# for the dark theme and COSMIC Terminal.
+# for the dark theme. (Kitty, the terminal, has its own: terminal.nix.)
 #
 # COSMIC only rebuilds its theme from a Builder in the Settings app, so this
 # holds both: the Builder (what you'd pick) and the built theme apps read.
@@ -522,52 +522,5 @@ lib.mkIf osConfig.services.cosmic.enable {
 
     "com.system76.CosmicTheme.Dark" = { version = 2; entries = theme // icons; };
     "com.system76.CosmicTheme.Dark.Builder" = { version = 2; entries = builder // icons; };
-
-    # The terminal picks its scheme by name; only this scheme is kept, so the
-    # earlier imported ones disappear from its list.
-    "com.system76.CosmicTerm".entries = {
-      syntax_theme_dark = "Catppuccin Macchiato";
-      color_schemes_dark = raw ''
-        {
-            0: (
-                name: "Catppuccin Macchiato",
-                foreground: "#CAD3F5",
-                cursor: "#F4DBD6",
-                bright_foreground: "#CAD3F5",
-                dim_foreground: "#6E738D",
-                normal: (
-                    black: "#494D64",
-                    red: "#ED8796",
-                    green: "#A6DA95",
-                    yellow: "#EED49F",
-                    blue: "#8AADF4",
-                    magenta: "#F5BDE6",
-                    cyan: "#8BD5CA",
-                    white: "#B8C0E0",
-                ),
-                bright: (
-                    black: "#5B6078",
-                    red: "#ED8796",
-                    green: "#A6DA95",
-                    yellow: "#EED49F",
-                    blue: "#8AADF4",
-                    magenta: "#F5BDE6",
-                    cyan: "#8BD5CA",
-                    white: "#A5ADCB",
-                ),
-                dim: (
-                    black: "#494D64",
-                    red: "#ED8796",
-                    green: "#A6DA95",
-                    yellow: "#EED49F",
-                    blue: "#8AADF4",
-                    magenta: "#F5BDE6",
-                    cyan: "#8BD5CA",
-                    white: "#B8C0E0",
-                ),
-            ),
-        }
-      '';
-    };
   };
 }

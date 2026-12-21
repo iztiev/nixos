@@ -1,44 +1,44 @@
 { lib, osConfig, ... }:
 
-let
-  # A key in COSMIC Terminal's shortcuts_custom map. The key strings must match
-  # its built-in defaults exactly ("C" with Shift, "c" without): bindings are
-  # merged by exact key, so a differently-cased override would leave the
-  # default bound as well.
-  bind = modifiers: key: action: {
-    key = {
-      modifiers = map (m: { __type = "enum"; variant = m; }) modifiers;
-      inherit key;
-    };
-    value = { __type = "enum"; variant = action; };
-  };
-in
-
 lib.mkIf osConfig.services.cosmic.enable {
-  # ── COSMIC Terminal ──
-  # Same keys as Konsole and Zed: Ctrl+C = copy, Ctrl+V = paste,
-  # Ctrl+Shift+C = interrupt.
-  #
-  # COSMIC Terminal has no plain "send ^C" action, and an unbound Ctrl+Shift+C
-  # sends nothing at all, so the interrupt uses CopyOrSigint: it sends ^C, unless
-  # text is selected, in which case the first press copies and clears the
-  # selection. Ctrl+Shift+V keeps its default (paste).
-  # Bindings also match by physical key, so they work in the Russian layout.
-  wayland.desktopManager.cosmic.configFile."com.system76.CosmicTerm" = {
-    version = 1;
+  # ── Kitty, the terminal ──
+  # Instead of COSMIC Terminal, which sends the same key for Shift+Enter as for
+  # Enter, so Shift+Enter submitted the prompt in Claude Code instead of
+  # starting a new line. Kitty tells them apart (kitty keyboard protocol).
+  programs.kitty = {
+    enable = true;
 
-    # Same font as Zed (development/zed.nix), a bit smaller: 18 px here vs 20 in
-    # Zed (both in pixels). Weights and width stay at the defaults.
-    entries.font_name = "Izosevka";
-    entries.font_size = 18;
-
-    entries.shortcuts_custom = {
-      __type = "map";
-      value = [
-        (bind [ "Ctrl" ] "c" "Copy")
-        (bind [ "Ctrl" ] "v" "Paste")
-        (bind [ "Ctrl" "Shift" ] "C" "CopyOrSigint")
-      ];
+    # Same font as Zed (development/zed.nix). Kitty counts in points: 13.5 pt =
+    # 18 px, the size COSMIC Terminal had (Zed: 20 px).
+    font = {
+      name = "Izosevka";
+      size = 13.5;
     };
+
+    # Catppuccin Macchiato, like COSMIC, Zed and Chromium (kitty-themes)
+    themeFile = "Catppuccin-Macchiato";
+
+    # Same keys as Konsole and Zed: Ctrl+C = copy, Ctrl+V = paste,
+    # Ctrl+Shift+C = interrupt (copies instead while text is selected).
+    # Kitty matches shortcuts by the Latin key too, so they work in the Russian layout.
+    keybindings = {
+      "ctrl+c" = "copy_to_clipboard";
+      "ctrl+v" = "paste_from_clipboard";
+      "ctrl+shift+c" = "copy_or_interrupt";
+    };
+
+    settings = {
+      update_check_interval = 0;   # updates come from nixpkgs
+      enable_audio_bell = false;
+    };
+  };
+
+  # Super+T and "open in terminal" start Kitty
+  wayland.desktopManager.cosmic.systemActions = {
+    __type = "map";
+    value = [{
+      key = { __type = "enum"; variant = "Terminal"; };
+      value = "kitty";
+    }];
   };
 }

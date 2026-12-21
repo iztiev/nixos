@@ -4,10 +4,10 @@ let
   cfg = config.development;
 
   # The KDE task-manager launchers (kde/panels.nix), with the COSMIC file
-  # manager and terminal standing in for Dolphin and Konsole.
+  # manager and Kitty (terminal.nix) standing in for Dolphin and Konsole.
   baseFavorites = [
     "com.system76.CosmicFiles"
-    "com.system76.CosmicTerm"
+    "kitty"
     "firefox"
     "chromium-browser"
   ];

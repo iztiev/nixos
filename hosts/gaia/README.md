@@ -1,0 +1,74 @@
+# gaia: home server
+
+MacBook Pro 16" 2019 (MacBookPro16,1: i9-9980HK, 32 GB, Apple T2), NixOS only (macOS removed),
+lid closed, on the charger, wired Ethernet through a USB-C adapter. Headless: no GUI, used over
+SSH. Runs rootless Podman containers and Claude Code agents (`multiclaude`). Its config is
+`hosts/gaia/default.nix` (role `homeServer`, plus `developer`); the rest of the fleet is described
+in the [main README](../../README.md).
+
+## Reaching it
+
+| From | How |
+|---|---|
+| rhea, thea at home | `ssh gaia` (192.168.100.100, behind the other router) |
+| anywhere | `ssh gaia.ts.iztiev.dev` (mesh VPN, [`docs/mesh-vpn.md`](../../docs/mesh-vpn.md)) |
+
+Logins use each machine's own key (`keys/users/`); gaia's host key is pinned (`keys/hosts/gaia.pub`).
+
+## Working on it
+
+```bash
+ssh gaia
+multiclaude                  # tmux with four Claude Code panes; survives disconnects
+develop dip-liquid-mx        # a project's dev shell (devshells/), then start claude in it
+```
+
+- **multiclaude:** detach with Ctrl+B d, or just drop the connection; `multiclaude` brings the same
+  session back with the agents still running. `multiclaude <name>` for another session,
+  `multiclaude ls` to list them. Not kept across reboots.
+- **git:** commits as Timur Izmagambetov, pushes to GitHub with the GitHub key, like every machine
+  (`roles/common.nix`, secrets in `secrets/common.yaml`).
+- **Work Nexus** (`roles/developer.nix`): pip and npm use it (`~/.netrc`, `~/.config/pip/pip.conf`,
+  `~/.npmrc`), and Podman is logged into `docker.env.liquidvu.com`.
+- **Images from the clipboard** can't be pasted into Claude Code here: it reads gaia's clipboard,
+  not the one of the machine you type on. Copy the file over (`scp shot.png gaia:`) and give the path.
+
+## Updating
+
+From rhea or thea, without logging in (asks for iztiev's sudo password on gaia, then pulls gaia's
+`~/nixos` to the deployed commit):
+
+```bash
+./scripts/rebuild.sh gaia
+```
+
+Or on gaia itself: `cd ~/nixos && git pull && rebuild`.
+
+## Containers
+
+Rootless Podman as iztiev; `docker` and `docker compose` are Podman
+(`modules/nixos/services/podman.nix`). Linger starts iztiev's user services at boot, so containers
+with `restart: always` / `unless-stopped` come back after a reboot. Published ports go through the
+NixOS firewall: open them in `networking.firewall.allowedTCPPorts` in `hosts/gaia/default.nix`.
+
+## Hardware notes (T2)
+
+- **Kernel:** the t2linux kernel (nixos-hardware `apple-t2`), built from nixpkgs-stable, so it
+  comes prebuilt from the t2linux cache (`cache.soopy.moe`) instead of compiling for an hour.
+- **Screen:** the Intel iGPU drives the panel. `fbcon=map:1` keeps the text console on it: without
+  it the console fell back to a dummy device when amdgpu took the firmware framebuffer, and the
+  screen stayed black. It blanks after a minute (`consoleblank=60`); a key brings it back.
+- **Network:** static 192.168.100.100/24 on any `en*` interface, except the T2 chip's internal link
+  (`cdc_ncm`, MAC `ac:de:48:00:11:22`), which is left unmanaged. With the address on that link too,
+  part of the traffic went into the T2 chip and was lost (`ssh gaia` failed, the mesh fell back to
+  relays).
+- **Battery** held at 80% (udev rule), **lid** ignored, no sleep (`roles/home-server.nix`).
+- No Wi-Fi or Bluetooth firmware: not needed on Ethernet.
+
+## Reinstalling
+
+`install.sh` from a NixOS minimal ISO, as in the [rhea guide](../rhea/README.md) (no Secure Boot,
+no second disk). A T2 Mac boots a USB stick only with Startup Security Utility (macOS Recovery) set
+to *No Security* and *Allow booting from external media*; hold **Option** at power-on for the boot
+menu. The installer reuses gaia's host key from `secrets/hostkeys/gaia.yaml`, so nothing in the
+repo changes and the other machines keep trusting it.

@@ -9,7 +9,7 @@ on each machine, logged into our own control server, Headscale on anthea
 | rhea | `rhea.ts.iztiev.dev` | user iztiev |
 | thea | `thea.ts.iztiev.dev` | user iztiev |
 | xraya | `xraya.ts.iztiev.dev` | `tag:server` |
-| gaia | `gaia.ts.iztiev.dev` (joins when installed) | `tag:server` |
+| gaia | `gaia.ts.iztiev.dev` | `tag:server` |
 
 anthea runs the control server and isn't a member itself: it is managed over public SSH, so a
 broken mesh can't lock out the machine that fixes it.

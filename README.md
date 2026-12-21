@@ -19,7 +19,7 @@ modules/nixos/          shared modules (hardware, services, desktop, roles), all
 modules/home-manager/   shared Home Manager modules
 home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
-install.sh              install a workstation from a live system
+install.sh              install a workstation or gaia from a live system
 scripts/                rebuild.sh (rebuild any machine from here), install.sh (install a
                         Hetzner server), xraya.sh (xraya's proxy clients), anthea.sh (the mesh VPN)
 docs/                   guides that aren't about one machine
@@ -38,6 +38,7 @@ in `modules/nixos/services/podman.nix`; hosts and roles set these.
 | [`hosts/rhea/README.md`](hosts/rhea/README.md) | installing rhea: NixOS ISO, dual boot with Windows, Secure Boot |
 | [`hosts/thea/README.md`](hosts/thea/README.md) | installing thea from the Omarchy live USB |
 | [`docs/hetzner-servers.md`](docs/hetzner-servers.md) | adding, installing and updating Hetzner servers |
+| [`hosts/gaia/README.md`](hosts/gaia/README.md) | gaia: reaching it, multiclaude, updating, T2 hardware notes |
 | [`hosts/xraya/README.md`](hosts/xraya/README.md) | xraya: websites, deploys, reinstalling |
 | [`hosts/anthea/README.md`](hosts/anthea/README.md) | anthea: Headscale, deploys, reinstalling |
 | [`docs/mesh-vpn.md`](docs/mesh-vpn.md) | the mesh VPN: names, access, adding and reinstalling machines |
@@ -48,15 +49,20 @@ in `modules/nixos/services/podman.nix`; hosts and roles set these.
 ## Daily workflow
 
 ```bash
-# Rebuild and activate
+# Rebuild and activate this machine from ~/nixos as it is
 rebuild
-# (alias for: nixos-rebuild switch --flake ~/nixos --sudo, which picks the config named after the
-#  hostname, and evaluates as you, so private inputs are fetched with your SSH key)
 
-# Update all flake inputs
+# Update all flake inputs, rebuild, then commit and push flake.lock
 update
-# (alias for: nix flake update --flake ~/nixos)
-# Then rebuild to apply
+
+# Rebuild another machine from here (built there, asks for its sudo password)
+./scripts/rebuild.sh <host>
+
+# A project's development shell (devshells/<name>.nix); `develop` alone lists them
+develop dip-liquid-mx
+
+# Claude Code agents in tmux, kept running when you disconnect (e.g. on gaia)
+multiclaude
 
 # Test a config change without making it permanent across reboots
 sudo nixos-rebuild test --flake ~/nixos
@@ -78,15 +84,22 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 |---|---|---|---|---|
 | **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Podman with GPU, Steam, Secure Boot | installed |
 | **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Podman | installed |
-| **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless container server (Podman) | prepared, not installed (still Ubuntu) |
+| **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless home server: Podman, Claude Code agents (`multiclaude`) | installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
 | **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN), backed up nightly | installed |
 | **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
 
-Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
-`desktop` (GUI, Home Manager apps); single-purpose servers add `minimal` (no Home Manager,
-dev tools or docs). rhea, thea and gaia add `developer` (the work Nexus for pip and npm, and its
-Docker registry). Each host's own parts are in `hosts/<name>/default.nix`.
+Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale, git identity and
+the GitHub key, so any machine can commit and push this repo). Workstations add `desktop` (GUI,
+Home Manager apps, Kitty as the terminal); gaia adds `homeServer` (headless, always on, Home
+Manager's shell side); the Hetzner servers add `minimal` (no Home Manager, dev tools or docs).
+rhea, thea and gaia add `developer` (the work Nexus for pip and npm, its Docker registry, nix-ld).
+Each host's own parts are in `hosts/<name>/default.nix`.
+
+Secrets (`secrets/`, recipients in `.sops.yaml`): `common.yaml` every host (passwords, git email,
+GitHub key) · `workstation.yaml` rhea, thea (emails, SSH keys, VLESS, Wi-Fi) · `developer.yaml`
+rhea, thea, gaia (Nexus) · `hosts/<host>.yaml` one machine · `hostkeys/<host>.yaml` admin only
+(host keys kept for reinstalls). Edit with the admin age key: `sops secrets/<file>.yaml`.
 
 ### Network
 
@@ -97,7 +110,7 @@ flowchart TB
     subgraph home["Home"]
         rhea["rhea<br/>desktop"]
         thea["thea<br/>laptop"]
-        gaia["gaia<br/>container server<br/>(LAN only)"]
+        gaia["gaia<br/>home server<br/>(Podman, Claude agents)"]
     end
 
     subgraph hetzner["Hetzner, Helsinki"]
@@ -129,27 +142,25 @@ flowchart TB
 
 Dashed lines are planned. The machines log into each other by name (`ssh gaia`, `ssh xraya`), each
 with its own key (`keys/users/`), and host keys are pinned (`keys/hosts/`). From anywhere, the mesh
-VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea and xraya are in it, gaia joins at install
+VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia and xraya are in it
 ([`docs/mesh-vpn.md`](docs/mesh-vpn.md)).
 
 ### Deploying
 
 | What | How |
 |---|---|
-| A workstation, on itself | `rebuild` (alias for `nixos-rebuild switch --flake ~/nixos --sudo`) |
-| A workstation, fresh install | `install.sh` from a live USB, see the host's guide (`hosts/<name>/README.md`) |
+| A workstation or gaia, on itself | `rebuild` (`nixos-rebuild switch --flake ~/nixos --sudo`) |
+| A workstation or gaia, fresh install | `install.sh` from a live USB, see the host's guide (`hosts/<name>/README.md`) |
 | A Hetzner server, install | `./scripts/install.sh <host>` (see [`docs/hetzner-servers.md`](docs/hetzner-servers.md)) |
-| A Hetzner server, update | `./scripts/rebuild.sh <host>` |
-| Any machine, from another one | `./scripts/rebuild.sh <host>` (built there; also pulls its `~/nixos`) |
+| Any machine, from another one | `./scripts/rebuild.sh <host>` (built there; then pulls its `~/nixos`, if it has one) |
 | xraya's proxy clients | `./scripts/xraya.sh add/remove` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
 | A machine into the mesh VPN | `./scripts/anthea.sh key <host>`, then rebuild it (see [`docs/mesh-vpn.md`](docs/mesh-vpn.md)) |
 
-The Hetzner servers hold no copy of this repo: a workstation evaluates the config and the server builds and
-activates it. Every build records its commit: `nixos-version --configuration-revision`.
+The Hetzner servers hold no copy of this repo: a workstation evaluates the config and the server
+builds and activates it. Every build records its commit: `nixos-version --configuration-revision`.
 
 ### Planned
 
-- **gaia:** install NixOS (it joins the mesh by itself, its keys are ready).
 - **freya:** Seafile off xraya, files in a HEL1 bucket once Hetzner takes new buckets there again.
 - **Backups:** freya to the same Storage Box (anthea already backs up there, see
   [`docs/backups.md`](docs/backups.md)); later a second copy off Hetzner.

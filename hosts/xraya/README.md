@@ -180,15 +180,24 @@ Restart something (on xraya): `sudo systemctl restart xray` (or `caddy`,
 
 ## Seafile
 
+Seafile **Pro** 13, free without a license for up to three users
+(`modules/nixos/services/seafile-server.nix`). The files are in Hetzner Object
+Storage, Helsinki, in three private buckets: `iztiev-seafile-commit`,
+`iztiev-seafile-fs` and `iztiev-seafile-blocks`, set in `hosts/xraya/default.nix`. The
+S3 key is `seafile-s3-key-id` (access key) and `seafile-s3-secret` (secret
+key) in `secrets/hosts/xraya.yaml`. On xraya itself are only the database
+(`/var/lib/seafile/mysql`) and Seafile's config and logs (`/var/lib/seafile/data`).
+Full-text search is off (no Elasticsearch); file names are still searchable.
+
 The admin account is `seafile-admin-email` / `seafile-admin-password` from
 the secrets; they are only used when Seafile starts on an empty data folder.
 Changing the password later happens in Seafile itself, not in sops.
 
 Container images are pulled at first start, by tag (`mariadb:10.11`,
-`redis:7-alpine`, `seafile-mc:13.0-latest`). To update them (on xraya):
+`redis:7-alpine`, `seafile-pro-mc:13.0-latest`). To update them (on xraya):
 
 ```bash
-sudo podman pull docker.io/seafileltd/seafile-mc:13.0-latest
+sudo podman pull docker.io/seafileltd/seafile-pro-mc:13.0-latest
 sudo systemctl restart podman-seafile
 ```
 

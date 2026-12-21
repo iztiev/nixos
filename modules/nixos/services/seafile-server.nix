@@ -6,17 +6,20 @@
 #   :443  xray ──> 127.0.0.1:8443 Caddy ──> 127.0.0.1:8000 seafile
 #   :80   Caddy: ACME HTTP-01 challenges, everything else redirected to https
 #
-# Seafile, MariaDB and Redis run as Podman containers (Seafile isn't packaged
-# in nixpkgs), as in anthea's compose.yml. They share the `seafile` network;
-# only Seafile is published, on loopback. Data, the same layout as anthea's
-# data/ folder:
+# Seafile Pro 13 (free without a license for up to three users), MariaDB and
+# Redis run as Podman containers (Seafile isn't packaged in nixpkgs). They
+# share the `seafile` network; only Seafile is published, on loopback.
 #   /var/lib/seafile/mysql    MariaDB
-#   /var/lib/seafile/data     Seafile (/shared in the container)
+#   /var/lib/seafile/data     Seafile's config and logs (/shared in the container)
+#   S3 buckets (s3 below)     the files themselves: commit, fs and block objects
+# Full-text search is off: no Elasticsearch (2 GB of RAM for one user); file
+# names are still searchable.
 #
 # Secrets, in secrets/hosts/<host>.yaml: domain, acme-email,
 # seafile-jwt-private-key, seafile-db-password, seafile-db-root-password,
 # seafile-admin-email and seafile-admin-password (the last two are used only
-# when Seafile starts on an empty data folder).
+# when Seafile starts on an empty data folder), seafile-s3-key-id and
+# seafile-s3-secret (the S3 access key and secret key).
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.seafile-server;
@@ -26,8 +29,24 @@ let
   units = map (n: "podman-${n}.service") [ "seafile-db" "seafile-redis" "seafile" ];
 in
 {
-  options.services.seafile-server.enable =
-    lib.mkEnableOption "Seafile in Podman behind Caddy (the xray-server cover site)";
+  options.services.seafile-server = {
+    enable = lib.mkEnableOption "Seafile in Podman behind Caddy (the xray-server cover site)";
+
+    # Object storage for the files. Changing it doesn't move existing files.
+    s3 = {
+      host = lib.mkOption {
+        type = lib.types.str;
+        example = "hel1.your-objectstorage.com";
+        description = "S3 endpoint (no https://).";
+      };
+      region = lib.mkOption { type = lib.types.str; example = "hel1"; };
+      buckets = {
+        commit = lib.mkOption { type = lib.types.str; description = "Bucket for commit objects."; };
+        fs = lib.mkOption { type = lib.types.str; description = "Bucket for fs objects."; };
+        block = lib.mkOption { type = lib.types.str; description = "Bucket for file blocks."; };
+      };
+    };
+  };
 
   config = lib.mkIf cfg.enable {
     sops.secrets = lib.genAttrs [
@@ -38,6 +57,8 @@ in
       "seafile-db-root-password"
       "seafile-admin-email"
       "seafile-admin-password"
+      "seafile-s3-key-id"
+      "seafile-s3-secret"
     ] (_: { sopsFile = hostSecrets; });
 
     # Env files, read by podman (--env-file) and systemd: KEY=value, no quotes
@@ -57,6 +78,8 @@ in
           JWT_PRIVATE_KEY=${ph.seafile-jwt-private-key}
           INIT_SEAFILE_ADMIN_EMAIL=${ph.seafile-admin-email}
           INIT_SEAFILE_ADMIN_PASSWORD=${ph.seafile-admin-password}
+          S3_KEY_ID=${ph.seafile-s3-key-id}
+          S3_SECRET_KEY=${ph.seafile-s3-secret}
         '';
         restartUnits = [ "podman-seafile.service" ];
       };
@@ -131,7 +154,7 @@ in
       };
 
       seafile = {
-        image = "docker.io/seafileltd/seafile-mc:13.0-latest";
+        image = "docker.io/seafileltd/seafile-pro-mc:13.0-latest";
         dependsOn = [ "seafile-db" "seafile-redis" ];
         ports = [ "127.0.0.1:8000:80" ];
         volumes = [ "/var/lib/seafile/data:/shared" ];
@@ -148,11 +171,32 @@ in
           CACHE_PROVIDER = "redis";
           REDIS_HOST = "redis";
           REDIS_PORT = "6379";
+
+          # Files in S3 (keys in seafile.env)
+          SEAF_SERVER_STORAGE_TYPE = "s3";
+          S3_COMMIT_BUCKET = cfg.s3.buckets.commit;
+          S3_FS_BUCKET = cfg.s3.buckets.fs;
+          S3_BLOCK_BUCKET = cfg.s3.buckets.block;
+          S3_HOST = cfg.s3.host;
+          S3_AWS_REGION = cfg.s3.region;
+          S3_USE_HTTPS = "true";
+          S3_USE_V4_SIGNATURE = "true";
+          S3_PATH_STYLE_REQUEST = "true";
         };
         environmentFiles = [ config.sops.templates."seafile.env".path ];
-        extraOptions = [ "--memory=640m" ];
+        extraOptions = [ "--memory=1g" ];
       };
     };
+
+    # No full-text search: seafevents would otherwise index into an
+    # Elasticsearch that isn't there. Its config is written by Seafile on the
+    # first start, so this takes effect from the second start on.
+    systemd.services.podman-seafile.preStart = ''
+      conf=/var/lib/seafile/data/seafile/conf/seafevents.conf
+      if [ -f "$conf" ]; then
+        ${pkgs.crudini}/bin/crudini --set "$conf" "INDEX FILES" enabled false
+      fi
+    '';
 
     # ── Caddy ──
     # The site address comes from caddy.env ({$SEAFILE_HOSTNAME}), so the domain

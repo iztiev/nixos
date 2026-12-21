@@ -59,7 +59,19 @@
     enable = true;
     clients = import ./xray-clients.nix;
   };
-  services.seafile-server.enable = true;
+  services.seafile-server = {
+    enable = true;
+    # Hetzner Object Storage, Helsinki (S3 key: seafile-s3-* in secrets/hosts/xraya.yaml)
+    s3 = {
+      host = "hel1.your-objectstorage.com";
+      region = "hel1";
+      buckets = {
+        commit = "iztiev-seafile-commit";
+        fs = "iztiev-seafile-fs";
+        block = "iztiev-seafile-blocks";
+      };
+    };
+  };
 
   # ── Public web front ──
   # xraya is the fleet's door to the web: xray owns 443 and hands every

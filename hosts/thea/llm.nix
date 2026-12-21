@@ -1,7 +1,7 @@
 # thea's "llm" boot entry (specialisation.llm in default.nix): a headless
 # model server. No desktop (roles.homeServer, as gaia); llama-server on the
-# GPU, reached over the tailnet by agents on other machines (pi on gaia:
-# hosts/gaia/home/pi.nix).
+# GPU, reached over the tailnet by agents on other machines (pi on rhea and
+# gaia: modules/home-manager/ai/pi.nix).
 #
 # llama-server runs as a router: it lists every model and loads the one a
 # request names, unloading the previous one (one at a time: two big models

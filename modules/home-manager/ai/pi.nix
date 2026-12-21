@@ -1,6 +1,7 @@
 # pi (the coding agent, llm-agents overlay) with thea's model server as a
 # provider (hosts/thea/llm.nix: llama-server in thea's "llm" boot entry,
-# reached over the tailnet). Pick a model in pi with /model; Ctrl+S there
+# reached over the tailnet). Imported by the hosts that use it: rhea, gaia;
+# the tailnet policy must let them reach thea:8080 (hosts/anthea). Pick a model in pi with /model; Ctrl+S there
 # makes it the default (pi keeps that in its own settings.json, not here).
 #
 # Two ways in:
@@ -10,7 +11,7 @@
 #     every model it has, the ones dropped in thea's /var/lib/llm-models too
 { pkgs, lib, ... }:
 let
-  catalog = import ../../thea/llm-models.nix;
+  catalog = import ../../../hosts/thea/llm-models.nix;
   baseUrl = "http://thea.ts.iztiev.dev:8080";
   piLevels = [ "off" "minimal" "low" "medium" "high" "xhigh" "max" ];
 in

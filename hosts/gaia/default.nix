@@ -15,7 +15,7 @@
   networking.hostName = "gaia";
 
   # pi, with thea's model server as a provider
-  home-manager.users.iztiev.imports = [ ./home/pi.nix ];
+  home-manager.users.iztiev.imports = [ ../../modules/home-manager/ai/pi.nix ];
 
   # ── T2 support (nixos-hardware apple-t2) ──
   # t2linux kernel: keyboard, trackpad, NVMe, fans, battery behind the T2.

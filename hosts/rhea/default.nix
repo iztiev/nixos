@@ -14,12 +14,13 @@
   roles.desktop.enable = true;
   roles.developer.enable = true;  # work Nexus: pip, npm, Docker registry
 
-  # Home Manager parts that only fit rhea: its two monitors' layout, and no
-  # screen-off (so no auto-lock) on idle.
+  # Home Manager parts that only fit rhea: its two monitors' layout, no
+  # screen-off (so no auto-lock) on idle, and pi with thea's model server.
   home-manager.users.iztiev.imports = [
     ./home/cosmic-displays.nix
     ./home/cosmic-idle.nix
     ./home/kde-displays.nix
+    ../../modules/home-manager/ai/pi.nix
   ];
 
   # ── Hardware & features (modules/nixos, all off by default) ──

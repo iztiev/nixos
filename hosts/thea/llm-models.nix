@@ -1,5 +1,5 @@
 # The model catalog of thea's model server (llm.nix), plain data so that
-# clients can read it too (pi on gaia: hosts/gaia/home/pi.nix).
+# clients can read it too (pi on rhea and gaia: modules/home-manager/ai/pi.nix).
 #
 # Each entry: the GGUF, pinned (Hugging Face resolve URL at a fixed repo
 # revision, and its SHA-256, from the repo's file list / LFS oid), and the

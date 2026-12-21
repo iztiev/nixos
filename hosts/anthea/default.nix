@@ -78,7 +78,8 @@
         # servers reach each other, not the workstations
         { action = "accept"; src = [ "tag:server" ]; dst = [ "tag:server:*" ]; }
         # ...except thea's model server (hosts/thea/llm.nix), for agents on
-        # gaia (pi: hosts/gaia/home/pi.nix)
+        # gaia (pi: modules/home-manager/ai/pi.nix). rhea, as iztiev's own
+        # machine, reaches it through the first rule.
         { action = "accept"; src = [ "gaia" ]; dst = [ "thea:8080" ]; }
       ];
     };

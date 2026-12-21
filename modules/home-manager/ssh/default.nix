@@ -64,7 +64,7 @@ in
 
   # Build id_github.pub using the git-email secret (every host)
   home.activation.sshGithubPubKey = config.lib.dag.entryAfter ["writeBoundary"] ''
-    if [ -f ${osConfig.sops.secrets.git-email.path} ]; then
+    if [ -r ${osConfig.sops.secrets.git-email.path} ]; then
       EMAIL_GMAIL=$(cat ${osConfig.sops.secrets.git-email.path})
       SSH_PUB_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPFPV4++2NsKJGEs8q9U0CTQ0S1jYLW6nGU/0Xx5F8mC $EMAIL_GMAIL"
 

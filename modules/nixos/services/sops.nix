@@ -44,7 +44,11 @@
             secrets = {
                 iztiev-password = {};
                 root-password = {};
-                git-email = {};
+                # iztiev's: Home Manager reads it for ~/.ssh/id_github.pub
+                git-email = {
+                    owner = "iztiev";
+                    mode = "0400";
+                };
                 # GitHub SSH key: every machine pulls and pushes this repo.
                 # ~/.ssh/id_github (Home Manager ssh/default.nix), and
                 # /etc/ssh/ssh_config for hosts without Home Manager (roles/common.nix)

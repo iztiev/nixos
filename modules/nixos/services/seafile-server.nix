@@ -1,10 +1,9 @@
-# Seafile (file sync, the `domain` site), served by Caddy. It is also the
-# cover site for the xray REALITY server (xray-server.nix): xray owns TCP 443
-# and passes non-proxy traffic to Caddy on 127.0.0.1:8443, with a PROXY header
-# carrying the real client address.
+# Seafile (file sync, the `domain` site), on freya. The public side is
+# xraya's Caddy (web-front.nix), which forwards the site over the Hetzner
+# private network to port 8000 here; that port is open only on the private
+# interface. The site is also xray's cover site on xraya (xray-server.nix).
 #
-#   :443  xray ──> 127.0.0.1:8443 Caddy ──> 127.0.0.1:8000 seafile
-#   :80   Caddy: ACME HTTP-01 challenges, everything else redirected to https
+#   internet ──> xraya :443 xray ──> Caddy ──> 10.0.0.x:8000 (here) ──> seafile
 #
 # Seafile Pro 13 (free without a license for up to three users), MariaDB and
 # Redis run as Podman containers (Seafile isn't packaged in nixpkgs). They
@@ -30,7 +29,28 @@ let
 in
 {
   options.services.seafile-server = {
-    enable = lib.mkEnableOption "Seafile in Podman behind Caddy (the xray-server cover site)";
+    enable = lib.mkEnableOption "Seafile in Podman, served to xraya's Caddy (web-front.nix)";
+
+    listenAddress = lib.mkOption {
+      type = lib.types.str;
+      example = "10.0.0.5";
+      description = "Address Seafile is published on (port 8000): this server's private IP.";
+    };
+
+    privateInterface = lib.mkOption {
+      type = lib.types.str;
+      default = "enp7s0";
+      description = "The private network's interface, the only one port 8000 is open on.";
+    };
+
+    backup = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Back up the databases, the config and seahub-data nightly (needs
+        services.backup-custom). The files themselves are in S3, not in this backup.
+      '';
+    };
 
     # Object storage for the files. Changing it doesn't move existing files.
     s3 = {
@@ -51,7 +71,6 @@ in
   config = lib.mkIf cfg.enable {
     sops.secrets = lib.genAttrs [
       "domain"
-      "acme-email"
       "seafile-jwt-private-key"
       "seafile-db-password"
       "seafile-db-root-password"
@@ -82,14 +101,6 @@ in
           S3_SECRET_KEY=${ph.seafile-s3-secret}
         '';
         restartUnits = [ "podman-seafile.service" ];
-      };
-      "caddy.env" = {
-        owner = config.services.caddy.user;
-        content = ''
-          SEAFILE_HOSTNAME=${ph.domain}
-          ACME_EMAIL=${ph.acme-email}
-        '';
-        restartUnits = [ "caddy.service" ];
       };
     };
 
@@ -156,7 +167,7 @@ in
       seafile = {
         image = "docker.io/seafileltd/seafile-pro-mc:13.0-latest";
         dependsOn = [ "seafile-db" "seafile-redis" ];
-        ports = [ "127.0.0.1:8000:80" ];
+        ports = [ "${cfg.listenAddress}:8000:80" ];
         volumes = [ "/var/lib/seafile/data:/shared" ];
         networks = [ "seafile" ];
         environment = {
@@ -198,47 +209,33 @@ in
       fi
     '';
 
-    # ── Caddy ──
-    # The site address comes from caddy.env ({$SEAFILE_HOSTNAME}), so the domain
-    # stays out of this public repo and the world-readable Nix store.
-    services.caddy = {
-      enable = true;
-      environmentFile = config.sops.templates."caddy.env".path;
-      globalConfig = ''
-        email {$ACME_EMAIL}
-        https_port 8443
-        auto_https disable_redirects
-
-        servers :8443 {
-          listener_wrappers {
-            # xray passes the real client address in a PROXY header (xver 1)
-            proxy_protocol {
-              timeout 5s
-              allow 127.0.0.1/32
-            }
-            tls
-          }
-          protocols h1 h2
-        }
-      '';
-      # 8443 isn't opened in the firewall: only xray, on this machine, reaches it
-      extraConfig = ''
-        http://{$SEAFILE_HOSTNAME} {
-          redir https://{$SEAFILE_HOSTNAME}{uri} permanent
-        }
-
-        {$SEAFILE_HOSTNAME} {
-          reverse_proxy 127.0.0.1:8000 {
-            flush_interval -1
-            transport http {
-              read_timeout 1h
-              write_timeout 1h
-            }
-          }
-        }
+    # ── Backup (services.backup-custom, docs/backups.md) ──
+    # Nightly: a consistent dump of all three databases (one transaction,
+    # no locks), plus Seafile's config and seahub-data (avatars, custom logo).
+    # Logs and caches stay out. Restoring is by hand: docs/backups.md.
+    services.backup-custom = lib.mkIf cfg.backup {
+      paths = [
+        "/var/backup/seafile"
+        "/var/lib/seafile/data/seafile/conf"
+        "/var/lib/seafile/data/seafile/seahub-data"
+      ];
+      prepareCommand = ''
+        set -euo pipefail   # a failed dump must not replace the last good one
+        install -d -m 700 /var/backup/seafile
+        ${podman} exec seafile-db sh -c \
+          'exec mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --databases ccnet_db seafile_db seahub_db' \
+          > /var/backup/seafile/databases.sql.new
+        mv /var/backup/seafile/databases.sql.new /var/backup/seafile/databases.sql
       '';
     };
 
-    networking.firewall.allowedTCPPorts = [ 80 ];
+    # Published on the private address: start once the network is up
+    systemd.services.podman-seafile = {
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+    };
+
+    # Only xraya's Caddy, over the private network
+    networking.firewall.interfaces.${cfg.privateInterface}.allowedTCPPorts = [ 8000 ];
   };
 }

@@ -4,7 +4,7 @@
 # REALITY owns TCP 443. Connections from proxy clients (right UUID and shortId)
 # are proxied out; everything else (browsers, scanners) is passed, with the
 # real client address in a PROXY header (xver 1), to the cover site on
-# 127.0.0.1:8443: Caddy in front of Seafile (seafile-server.nix). So the domain
+# 127.0.0.1:8443: Caddy in front of Seafile (web-front.nix). So the domain
 # looks like an ordinary website from outside.
 #
 # Secrets, all in secrets/hosts/<host>.yaml:

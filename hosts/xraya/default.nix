@@ -1,6 +1,7 @@
 # xraya: Hetzner Cloud x86 server, the fleet's door to the internet: the xray
-# VLESS/REALITY proxy on 443, with Seafile (behind Caddy) as its cover site,
-# and Caddy serving the public sites (below). See README.md.
+# VLESS/REALITY proxy on 443, with the Seafile site (Caddy, forwarding to
+# freya) as its cover site, and Caddy serving the public sites (below). See
+# README.md.
 # Headless and minimal (roles.minimal): no roles.desktop.
 #
 # Install (wipes the disk; from a workstation, xraya booted into Hetzner's
@@ -59,24 +60,17 @@
     enable = true;
     clients = import ./xray-clients.nix;
   };
-  services.seafile-server = {
+  # Caddy behind xray (modules/nixos/services/web-front.nix); the Seafile site
+  # goes to freya over the private network
+  services.web-front = {
     enable = true;
-    # Hetzner Object Storage, Helsinki (S3 key: seafile-s3-* in secrets/hosts/xraya.yaml)
-    s3 = {
-      host = "hel1.your-objectstorage.com";
-      region = "hel1";
-      buckets = {
-        commit = "iztiev-seafile-commit";
-        fs = "iztiev-seafile-fs";
-        block = "iztiev-seafile-blocks";
-      };
-    };
+    seafileUpstream = "@FREYA_PRIVATE_IP@:8000";
   };
 
   # ── Public web front ──
   # xraya is the fleet's door to the web: xray owns 443 and hands every
   # connection that isn't a proxy client (any other domain included) to Caddy
-  # on 127.0.0.1:8443 (seafile-server.nix). So any site pointed here in DNS
+  # on 127.0.0.1:8443 (web-front.nix). So any site pointed here in DNS
   # is served by adding a virtual host. Certificates: Let's Encrypt HTTP-01
   # on port 80, once the domain's A record points to xraya.
   #
@@ -88,7 +82,7 @@
       redir /nixos https://github.com/iztiev/nixos 302
       respond 404
     '';
-    # auto_https disable_redirects (seafile-server.nix): redirect by hand
+    # auto_https disable_redirects (web-front.nix): redirect by hand
     "http://iztiev.dev".extraConfig = ''
       redir https://iztiev.dev{uri} permanent
     '';

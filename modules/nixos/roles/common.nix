@@ -129,6 +129,12 @@
       IdentityFile ${config.sops.secrets."private_keys/id_github".path}
   '';
 
+  # ── Terminals ──
+  # Terminal descriptions (terminfo) for every common terminal, so a session
+  # over SSH from Kitty (TERM=xterm-kitty) works on any machine: tmux
+  # (multiclaude) refused to start without it.
+  environment.enableAllTerminfo = true;
+
   # ── System Packages ──
   environment.systemPackages = with pkgs; [
     vim

@@ -8,8 +8,11 @@
 #   ./scripts/seafile-token.sh
 #
 # Needs the admin age key (~/.config/sops/age/keys.txt), like any secret edit.
-# The token stays valid when the password changes; to revoke it, delete it in
-# Seafile (or change the account's password and run this again).
+# The token never expires, but Seafile deletes it, and the machines' sync
+# tokens for the library, when the account's password changes (or the account
+# is deactivated). After a password change: run this again, commit, rebuild,
+# and reconnect each machine: seaf-cli desync -d ~/Documents, then
+# systemctl --user restart seafile-documents-setup.
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."

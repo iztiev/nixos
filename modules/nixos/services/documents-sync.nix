@@ -14,7 +14,9 @@
 #
 # Secrets, secrets/documents.yaml: seafile-url, seafile-user, seafile-token
 # (an API token of that account: scripts/seafile-token.sh). Until the token
-# is set ("none"), setup waits and nothing syncs.
+# is set ("none"), setup waits and nothing syncs. The token never expires,
+# but changing the account's password deletes it and the sync tokens: then
+# see scripts/seafile-token.sh.
 #
 # A folder that already has files: they are merged into the library; a file
 # that differs on both sides is kept twice (one marked SFConflict). Deleted

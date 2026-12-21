@@ -62,5 +62,6 @@ builds and installs on the server.
 ```
 
 The config is evaluated here and built on the server; the prompt `[sudo] password for <name>` wants
-iztiev's password. It refuses uncommitted changes: the build records the commit, and
+iztiev's password. It works the same for gaia, thea and rhea (from another machine), and those then
+get their `~/nixos` pulled to the deployed commit, once it's pushed. It refuses uncommitted changes: the build records the commit, and
 `ssh <name> nixos-version --configuration-revision` shows which one runs.

@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# Rebuild one of this flake's Hetzner servers (hosts/<name>) from this repo on
-# any workstation (x86 or ARM: the same everywhere).
+# Rebuild any machine of this flake (hosts/<name>) from this repo, without
+# logging into it: the Hetzner servers, and also gaia, thea or rhea (x86 or
+# ARM, from either).
 #
 #   ./hetzner/rebuild.sh <host>                  build and switch
 #   ./hetzner/rebuild.sh <host> --dirty          the same with uncommitted changes (emergencies)
 #   ./hetzner/rebuild.sh <host> [--dirty] <action> [nixos-rebuild options]
 #                        action: switch (default), boot, test, dry-activate
 #
-# Evaluated here, built on the server itself (--build-host), so packages come
-# from cache.nixos.org at the datacenter's speed. Activated there with sudo:
-# the prompt "[sudo] password for <host>" wants iztiev's password (root can't
-# log in over SSH).
+# Evaluated here, built on the machine itself (--build-host), so it downloads
+# from the binary caches itself and its CPU type doesn't matter here (thea is
+# ARM). Activated there with sudo: the prompt "[sudo] password for <host>"
+# wants iztiev's password (root can't log in over SSH). The machine you're on
+# is simply rebuilt here.
+#
+# Machines with a copy of this repo (~/nixos: all but the minimal servers)
+# then get it moved to the deployed commit (git pull), so a `rebuild` there
+# later doesn't go back to an older state. Only when that commit is pushed.
 #
 # Only committed states: the build is stamped with the commit (flake.nix:
-# system.configurationRevision), so the server always runs something that is
+# system.configurationRevision), so the machine always runs something that is
 # in git (`ssh <host> nixos-version --configuration-revision`). Untracked
 # files don't count: a flake ignores them.
 set -euo pipefail
@@ -38,9 +44,6 @@ case "${1:-}" in
 esac
 
 [ -f "hosts/$HOST/default.nix" ] || die "no hosts/$HOST"
-# Hetzner servers are the minimal ones; workstations rebuild themselves
-grep -q 'roles.minimal.enable = true' "hosts/$HOST/default.nix" \
-  || die "$HOST is not a server (roles.minimal): rebuild it on itself"
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   if [ "$DIRTY" -eq 1 ]; then
@@ -51,10 +54,34 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   fi
 fi
 # Not fatal, but the commit should reach GitHub too
+PUSHED=1
 if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) \
    && [ -n "$(git log --oneline "$upstream..HEAD")" ]; then
+  PUSHED=0
   red "Note: commits not pushed to $upstream yet; push after deploying."
+fi
+
+if [ "$HOST" = "$(hostname)" ]; then
+  # This machine: an ordinary local rebuild
+  nixos-rebuild "$ACTION" --flake ".#$HOST" --sudo "$@"
+  exit
 fi
 
 nixos-rebuild "$ACTION" --flake ".#$HOST" --build-host "$HOST" --target-host "$HOST" \
   --sudo --ask-sudo-password "$@"
+
+# Its copy of the repo, if it has one, to the deployed commit
+case "$ACTION" in switch|boot) ;; *) exit 0 ;; esac
+grep -q 'roles.minimal.enable = true' "hosts/$HOST/default.nix" && exit 0
+COMMIT=$(git rev-parse HEAD)
+if [ "$DIRTY" -eq 1 ] || [ "$PUSHED" -eq 0 ]; then
+  red "Note: $HOST's ~/nixos is not updated (deployed state not on GitHub): git pull there once pushed."
+  exit 0
+fi
+# ff-only: a checkout with its own commits or changes stays as it is
+# shellcheck disable=SC2029  # $COMMIT is expanded here on purpose
+if ssh "$HOST" "cd ~/nixos && git pull -q --ff-only && [ \"\$(git rev-parse HEAD)\" = $COMMIT ]"; then
+  echo "$HOST's ~/nixos is at ${COMMIT:0:7} too."
+else
+  red "Note: could not move $HOST's ~/nixos to ${COMMIT:0:7} (own commits or changes there?): check it."
+fi

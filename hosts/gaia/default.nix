@@ -57,6 +57,13 @@
   # Any wired interface (the USB-C adapter's name follows its MAC address).
   networking.useDHCP = false;
   networking.useNetworkd = true;
+  # Not the T2 chip's internal link (cdc_ncm, "Apple T2 Controller", the same
+  # MAC on every T2 Mac): it's named en* too, and with the address and a
+  # default route on it, part of the traffic went in there and was lost.
+  systemd.network.networks."05-t2-controller" = {
+    matchConfig.PermanentMACAddress = "ac:de:48:00:11:22";
+    linkConfig.Unmanaged = true;
+  };
   systemd.network.networks."10-wired" = {
     matchConfig.Name = "en*";
     address = [ "192.168.100.100/24" ];

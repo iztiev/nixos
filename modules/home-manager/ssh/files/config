@@ -47,9 +47,8 @@ Host localhost
 # gaia, xraya and anthea (servers) only accept these keys; they have none of their own.
 # HostKeyAlias: check their host keys under these names, as listed in
 # keys/hosts/ (programs.ssh.knownHosts), not under the IP address.
-# gaia: over the mesh, as it sits behind another router (192.168.100.100 there)
 Host gaia
-  HostName gaia.ts.iztiev.dev
+  HostName 192.168.100.100
   HostKeyAlias gaia
 # xraya: Hetzner Cloud
 Host xraya

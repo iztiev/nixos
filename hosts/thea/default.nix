@@ -77,13 +77,16 @@
   # firmware runs). system76-power can't do it here: it only knows System76
   # firmware.
   #
-  # Testing (2026-12-20): 85 here, because with 80 the firmware stopped at
-  # 75% (= 80 minus the driver's 5% delta), and it ignored every later
-  # write after boot (even 100: "Not charging", 0 W). Theory: it honours
-  # only the first request after the ADSP starts, and stops at target - 5.
-  # If thea now stops at 80%, keep 85; if not, the limit is the firmware's.
+  # The driver (qcom_battmgr) sends the firmware a target and a delta: charge
+  # up to the target, then resume only once below target - delta. Writing the
+  # end threshold alone keeps a delta of 5 (start = end - 5), so the start
+  # threshold is written after it: end 81, start 80, delta 1.
+  # Why 81: the firmware stops 1% short of its target (end 85 stopped at 84,
+  # twice, 2026-12-21). The earlier "stops at 75 with 80, ignores later
+  # writes" was the hysteresis: at 75-79% it doesn't charge until below 75.
+  # So: charges to 80%, resumes below 80, i.e. holds 79-80%.
   services.udev.extraRules = ''
-    SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="85"
+    SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", ATTR{charge_control_end_threshold}="81", ATTR{charge_control_start_threshold}="80"
     SUBSYSTEM=="power_supply", KERNEL=="ucsi-source-psy-*|qcom-battmgr-ac", RUN+="${pkgs.systemd}/bin/systemctl start --no-block power-profile-auto.service"
   '';
 

@@ -30,6 +30,18 @@
   services.kde.enable = false;
   services.cosmic.enable = true;
 
+  # Shutdown waits at most 10 s for a login session's processes, not
+  # systemd's default 90 s (2026-12-21: cosmic-settings-daemon ignored
+  # SIGTERM and held a reboot for the full 90 s). Only session scopes;
+  # services keep 90 s.
+  systemd.units."session-.scope" = {
+    overrideStrategy = "asDropin";
+    text = ''
+      [Scope]
+      TimeoutStopSec=10s
+    '';
+  };
+
   # ── Hardware support: burk3/glymur-flake ──
   # The standard kernel can't light the built-in panel (eDP link training
   # fails) and lacks Wi-Fi power sequencing, battery, EC, audio and camera

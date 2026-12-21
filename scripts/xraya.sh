@@ -2,10 +2,10 @@
 # Manage the clients of the xray VLESS/REALITY server on xraya
 # (modules/nixos/services/xray-server.nix), from this repo on a workstation.
 #
-#   ./hetzner/xraya.sh list                   client names
-#   ./hetzner/xraya.sh add <name>             new client: commit, deploy, push, share link
-#   ./hetzner/xraya.sh remove <name>          revoke a client: commit, deploy, push
-#   ./hetzner/xraya.sh link <name> [--qr]     share link (vless://...), or a QR code
+#   ./scripts/xraya.sh list                   client names
+#   ./scripts/xraya.sh add <name>             new client: commit, deploy, push, share link
+#   ./scripts/xraya.sh remove <name>          revoke a client: commit, deploy, push
+#   ./scripts/xraya.sh link <name> [--qr]     share link (vless://...), or a QR code
 #
 # A client's name is lowercase letters, digits and '-' (e.g. pixel, mom-phone).
 # Its UUID and shortId go into secrets/hosts/xraya.yaml (sops, admin key),
@@ -13,7 +13,7 @@
 # two files, deploy (one sudo password prompt) and push, so they need a clean
 # working tree to start from.
 #
-# Other changes to xraya are deployed with ./hetzner/rebuild.sh xraya.
+# Other changes to xraya are deployed with ./scripts/rebuild.sh xraya.
 #
 # For a NixOS workstation as client (services.xray-custom, xray.nix), put the
 # printed values into secrets/hosts/<host>.yaml: vless-id, vless-short-id,
@@ -52,7 +52,7 @@ require_clean() {
 
 # Build on xraya and switch
 deploy() {
-  hetzner/rebuild.sh "$SERVER"
+  scripts/rebuild.sh "$SERVER"
 }
 
 # commit_deploy_push <message>: commit the two client files, deploy, push
@@ -62,7 +62,7 @@ commit_deploy_push() {
   green "Committed: $1"
   if ! deploy; then
     red "The deploy failed; the commit is made but not pushed."
-    die "fix it, then: hetzner/rebuild.sh $SERVER && git push"
+    die "fix it, then: scripts/rebuild.sh $SERVER && git push"
   fi
   git push -q || die "deployed, but the push failed: push it yourself (git push)"
   green "Deployed and pushed."

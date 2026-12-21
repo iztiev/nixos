@@ -40,9 +40,9 @@ reinstall.
 ## Managing the mesh
 
 ```bash
-./hetzner/anthea.sh nodes            # members
-./hetzner/anthea.sh key <host>       # a machine's keys to join
-./hetzner/anthea.sh remove <host>    # take a machine out
+./scripts/anthea.sh nodes            # members
+./scripts/anthea.sh key <host>       # a machine's keys to join
+./scripts/anthea.sh remove <host>    # take a machine out
 ```
 
 Or Headscale's CLI directly: iztiev is in the `headscale` group, so no sudo:
@@ -55,7 +55,7 @@ Who may reach whom (the policy), the name suffix (`ts.iztiev.dev`) and the users
 
 ```bash
 git commit ...
-./hetzner/rebuild.sh anthea          # asks for iztiev's sudo password on anthea
+./scripts/rebuild.sh anthea          # asks for iztiev's sudo password on anthea
 ```
 
 Headscale is pinned by `flake.lock`. Before an upgrade across minor versions (0.29 → 0.30
@@ -75,7 +75,7 @@ ssh anthea systemctl list-timers restic-backups-storagebox
 ## Reinstalling from scratch
 
 1. Hetzner Console: Rescue with the `id_hetzner` key, or a Rebuild with Ubuntu.
-2. `./hetzner/install.sh anthea` (asks to type WIPE). It reuses anthea's host key from
+2. `./scripts/install.sh anthea` (asks to type WIPE). It reuses anthea's host key from
    `secrets/hostkeys/anthea.yaml`, so nothing in the repo changes.
 3. On first boot `headscale-restore` puts the latest backup of the database in place before
    Headscale starts: every machine stays in the mesh. Check:

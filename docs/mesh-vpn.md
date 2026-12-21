@@ -36,7 +36,7 @@ with `services.tailnet.enable = true`, servers add `tags = [ "tag:server" ]`.
 
 ## Identity and keys
 
-Each machine has two keys in `secrets/hosts/<host>.yaml`, made by `./hetzner/anthea.sh key <host>`:
+Each machine has two keys in `secrets/hosts/<host>.yaml`, made by `./scripts/anthea.sh key <host>`:
 
 | Secret | What | Lifetime |
 |---|---|---|
@@ -53,9 +53,9 @@ name, same IPs, nothing to do on anthea. The pre-auth key logs it in on first bo
 From `~/nixos` on rhea or thea:
 
 ```bash
-./hetzner/anthea.sh nodes            # members: name, IPs, online, tags
-./hetzner/anthea.sh key <host>       # a machine's keys (once per machine)
-./hetzner/anthea.sh remove <host>    # take a machine out (asks first)
+./scripts/anthea.sh nodes            # members: name, IPs, online, tags
+./scripts/anthea.sh key <host>       # a machine's keys (once per machine)
+./scripts/anthea.sh remove <host>    # take a machine out (asks first)
 ```
 
 ### Adding a machine
@@ -64,7 +64,7 @@ From `~/nixos` on rhea or thea:
    ones).
 2. In `hosts/<host>/default.nix`: `services.tailnet.enable = true;` (plus
    `tags = [ "tag:server" ]` for a server).
-3. `./hetzner/anthea.sh key <host>`, commit, then rebuild or install the machine. It joins by
+3. `./scripts/anthea.sh key <host>`, commit, then rebuild or install the machine. It joins by
    itself as `<host>.ts.iztiev.dev`.
 
 ### Reinstalling a machine
@@ -73,7 +73,7 @@ Nothing to do: it comes back with its name and IPs.
 
 ### Removing a machine
 
-`./hetzner/anthea.sh remove <host>`, then take `services.tailnet` out of its config. To revoke its
+`./scripts/anthea.sh remove <host>`, then take `services.tailnet` out of its config. To revoke its
 pre-auth key as well: `ssh anthea headscale preauthkeys list`, then
 `ssh anthea headscale preauthkeys expire --id <id>`.
 
@@ -92,7 +92,7 @@ resolvectl domain tailscale0         # ts.iztiev.dev routed to Tailscale
 
 | Symptom | Look at | Fix |
 |---|---|---|
-| Machine not in `nodes` | `journalctl -u tailscaled-autoconnect -b` on it | `sudo systemctl restart tailscaled-autoconnect`; if the key is rejected: `./hetzner/anthea.sh key <host>`, commit, rebuild |
+| Machine not in `nodes` | `journalctl -u tailscaled-autoconnect -b` on it | `sudo systemctl restart tailscaled-autoconnect`; if the key is rejected: `./scripts/anthea.sh key <host>`, commit, rebuild |
 | `tailscale status`: logged out | the same | the same |
 | `*.ts.iztiev.dev` doesn't resolve | `resolvectl domain tailscale0` | `sudo systemctl restart tailscaled` |
 | Always relayed | `tailscale netcheck` (UDP: false) | expected where UDP is blocked; the relay over 443 is the fallback |

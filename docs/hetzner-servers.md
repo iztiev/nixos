@@ -30,15 +30,15 @@ the server builds its own system). They keep no copy of this repo and allow no r
    sops updatekeys -y secrets/common.yaml
    ```
 6. **Optional, the mesh VPN:** `services.tailnet = { enable = true; tags = [ "tag:server" ]; };`,
-   then `./hetzner/anthea.sh key <name>` ([`mesh-vpn.md`](mesh-vpn.md)). **Backups:**
+   then `./scripts/anthea.sh key <name>` ([`mesh-vpn.md`](mesh-vpn.md)). **Backups:**
    [`backups.md`](backups.md).
 7. Commit, then install ([Installing or reinstalling](#installing-or-reinstalling)).
 
 ## Installing or reinstalling
 
 ```bash
-./hetzner/install.sh <name>               # wipes the disk and installs
-./hetzner/install.sh --kexec-only <name>  # only boots the installer and shows the disks
+./scripts/install.sh <name>               # wipes the disk and installs
+./scripts/install.sh --kexec-only <name>  # only boots the installer and shows the disks
 ```
 
 The server must run a Hetzner system that lets root in with `id_hetzner`: a fresh server, **Rescue**
@@ -56,9 +56,9 @@ builds and installs on the server.
 ## Updating a server
 
 ```bash
-./hetzner/rebuild.sh <name>                 # build on the server and switch
-./hetzner/rebuild.sh <name> --dirty         # with uncommitted changes (emergencies)
-./hetzner/rebuild.sh <name> boot            # or test, dry-activate; more options go to nixos-rebuild
+./scripts/rebuild.sh <name>                 # build on the server and switch
+./scripts/rebuild.sh <name> --dirty         # with uncommitted changes (emergencies)
+./scripts/rebuild.sh <name> boot            # or test, dry-activate; more options go to nixos-rebuild
 ```
 
 The config is evaluated here and built on the server; the prompt `[sudo] password for <name>` wants

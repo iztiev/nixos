@@ -19,7 +19,7 @@
 #
 # Joining: a reusable pre-auth key (valid 50 years, tailscale-auth-key, same
 # file), used whenever the machine isn't logged in: first boot, and after a
-# reinstall. Both are made by ./hetzner/anthea.sh key <host>.
+# reinstall. Both are made by ./scripts/anthea.sh key <host>.
 #
 # On the machine: tailscale status / ping <host> / netcheck
 { config, lib, pkgs, ... }:
@@ -43,7 +43,7 @@ in
       example = [ "tag:server" ];
       description = ''
         Tags of this machine. Empty: it belongs to user iztiev. They are set
-        by the pre-auth key (./hetzner/anthea.sh key reads them here), so a
+        by the pre-auth key (./scripts/anthea.sh key reads them here), so a
         change needs a new key and a re-join.
       '';
     };
@@ -52,7 +52,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [{
       assertion = builtins.pathExists hostSecrets;
-      message = "services.tailnet: no ${toString hostSecrets} (tailscale keys, from ./hetzner/anthea.sh key <host>).";
+      message = "services.tailnet: no ${toString hostSecrets} (tailscale keys, from ./scripts/anthea.sh key <host>).";
     }];
 
     sops.secrets.tailscale-auth-key.sopsFile = hostSecrets;

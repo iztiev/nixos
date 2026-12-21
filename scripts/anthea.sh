@@ -3,10 +3,10 @@
 # headscale-server.nix; the machines' side is tailnet.nix), from this repo on a
 # workstation.
 #
-#   ./hetzner/anthea.sh nodes            machines in the mesh: IPs, online, tags
-#   ./hetzner/anthea.sh key <host>       <host>'s keys to join (once per machine;
+#   ./scripts/anthea.sh nodes            machines in the mesh: IPs, online, tags
+#   ./scripts/anthea.sh key <host>       <host>'s keys to join (once per machine;
 #                                        again only to replace its pre-auth key)
-#   ./hetzner/anthea.sh remove <host>    take <host> out of the mesh (asks first)
+#   ./scripts/anthea.sh remove <host>    take <host> out of the mesh (asks first)
 #
 # key: stores <host>'s two keys in secrets/hosts/<host>.yaml, never shown:
 #   tailscale-machine-key   its identity in the mesh, made once and then kept:
@@ -22,7 +22,7 @@
 # after asking.
 #
 # Needs `ssh anthea` (iztiev runs headscale there without sudo) and, for key,
-# the admin age key. Other changes to anthea: ./hetzner/rebuild.sh anthea.
+# the admin age key. Other changes to anthea: ./scripts/rebuild.sh anthea.
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."

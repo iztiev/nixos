@@ -10,9 +10,9 @@ keys:
   - &thea age1pk6lm2w2hya56dyvmz3vjpuakh0exlv3nztwrchdewc97az2ruksdm9nxu
   # gaia: its host key, from install.sh
   - &gaia age1lwae0jkuqy2fjucgt6e75rx5quevsmq8clhy9ws4xh4h4zrhwdlqhjvr64
-  # xraya: placeholder (a throwaway key) until hetzner/install.sh puts its host key here
+  # xraya: placeholder (a throwaway key) until scripts/install.sh puts its host key here
   - &xraya age1k6hmgeedvcukwxqn55eq0yyths2vr3hn5zm9uy3u6d27wq4uxp8s5jfgt3
-  # anthea: placeholder (a throwaway key) until hetzner/install.sh puts its host key here
+  # anthea: placeholder (a throwaway key) until scripts/install.sh puts its host key here
   - &anthea age1zhpvak8mvjpxxdqk3qgprn8r28f2vzdpz0dcn3vz2xe3qjw27dfq7kgckr
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
@@ -34,7 +34,7 @@ creation_rules:
           - *admin
           - *rhea
           - *thea
-  # Each server's own SSH host key, so a reinstall keeps it (hetzner/install.sh).
+  # Each server's own SSH host key, so a reinstall keeps it (scripts/install.sh).
   # Admin only: the host has its key on disk already.
   - path_regex: secrets/hostkeys/[^/]+\.yaml$
     key_groups:

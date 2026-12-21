@@ -10,12 +10,12 @@
 # Secrets, all in secrets/hosts/<host>.yaml:
 #   domain                          the REALITY serverName (= the Seafile site)
 #   xray-reality-private-key        the server's x25519 key
-#   xray-reality-public-key         its public half (hetzner/xraya.sh puts it
+#   xray-reality-public-key         its public half (scripts/xraya.sh puts it
 #                                   in share links; the server doesn't use it)
 #   xray-client-<name>-id           one UUID per client
 #   xray-client-<name>-short-id     one shortId per client
 # Client names are hosts/<host>/xray-clients.nix. Add and remove clients with
-# ./hetzner/xraya.sh, then rebuild the server.
+# ./scripts/xraya.sh, then rebuild the server.
 { config, lib, ... }:
 let
   cfg = config.services.xray-server;

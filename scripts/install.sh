@@ -2,9 +2,9 @@
 # Install one of this flake's Hetzner servers (hosts/<name>) from scratch, from
 # this repo on any workstation (x86 or ARM: the same everywhere).
 #
-#   ./hetzner/install.sh <host> [extra nixos-anywhere options]
-#   ./hetzner/install.sh --new-host-key <host>   reinstall with a new host key
-#   ./hetzner/install.sh --kexec-only <host>     look at the disks, write nothing
+#   ./scripts/install.sh <host> [extra nixos-anywhere options]
+#   ./scripts/install.sh --new-host-key <host>   reinstall with a new host key
+#   ./scripts/install.sh --kexec-only <host>     look at the disks, write nothing
 #
 # The server must first run a Hetzner system that lets root in with
 # ~/.ssh/id_hetzner: Rescue, or a Rebuild with Ubuntu, in the Hetzner Console

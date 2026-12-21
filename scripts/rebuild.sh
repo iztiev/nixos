@@ -3,9 +3,9 @@
 # logging into it: the Hetzner servers, and also gaia, thea or rhea (x86 or
 # ARM, from either).
 #
-#   ./hetzner/rebuild.sh <host>                  build and switch
-#   ./hetzner/rebuild.sh <host> --dirty          the same with uncommitted changes (emergencies)
-#   ./hetzner/rebuild.sh <host> [--dirty] <action> [nixos-rebuild options]
+#   ./scripts/rebuild.sh <host>                  build and switch
+#   ./scripts/rebuild.sh <host> --dirty          the same with uncommitted changes (emergencies)
+#   ./scripts/rebuild.sh <host> [--dirty] <action> [nixos-rebuild options]
 #                        action: switch (default), boot, test, dry-activate
 #
 # Evaluated here, built on the machine itself (--build-host), so it downloads

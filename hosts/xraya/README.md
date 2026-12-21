@@ -69,12 +69,12 @@ hosts/xraya/
   default.nix                 # host: boot, network, which services
   disko.nix                   # disk layout (/dev/sda: BIOS boot + ESP + ext4)
   hardware-configuration.nix  # generated at install
-  xray-clients.nix            # client names (managed by hetzner/xraya.sh)
+  xray-clients.nix            # client names (managed by scripts/xraya.sh)
 secrets/hosts/xraya.yaml      # sops: admin key + xraya's host key
 secrets/hostkeys/xraya.yaml   # sops, admin only: xraya's SSH host key, reused on reinstall
-hetzner/xraya.sh              # proxy clients
-hetzner/rebuild.sh            # deploys (xraya.sh add/remove use it too)
-hetzner/install.sh            # (re)install from scratch
+scripts/xraya.sh              # proxy clients
+scripts/rebuild.sh            # deploys (xraya.sh add/remove use it too)
+scripts/install.sh            # (re)install from scratch
 ```
 
 Secrets in `secrets/hosts/xraya.yaml`:
@@ -95,18 +95,18 @@ in `~/.config/sops/age/keys.txt`).
 ## Clients
 
 ```bash
-./hetzner/xraya.sh list                # names
-./hetzner/xraya.sh add mom-phone       # new client, live on xraya, prints the vless:// link
-./hetzner/xraya.sh link mom-phone      # print the link again
-./hetzner/xraya.sh link mom-phone --qr # as a QR code for phone apps
-./hetzner/xraya.sh remove pixel        # revoke (asks first)
+./scripts/xraya.sh list                # names
+./scripts/xraya.sh add mom-phone       # new client, live on xraya, prints the vless:// link
+./scripts/xraya.sh link mom-phone      # print the link again
+./scripts/xraya.sh link mom-phone --qr # as a QR code for phone apps
+./scripts/xraya.sh remove pixel        # revoke (asks first)
 ```
 
 `add` and `remove` do the whole job: change `hosts/xraya/xray-clients.nix`
 and the sops file, commit just those two, deploy (one sudo password prompt for
 iztiev on xraya) and push. They refuse to start with other uncommitted
 changes, so nothing unrelated slips into that commit. If the deploy fails, the
-commit stays local: fix it, then `./hetzner/rebuild.sh xraya && git push`.
+commit stays local: fix it, then `./scripts/rebuild.sh xraya && git push`.
 
 The link is a credential: send it privately, and `clear` the terminal after
 showing a QR code.
@@ -123,7 +123,7 @@ Any change to xraya (its host files, the modules above, flake inputs):
 
 ```bash
 git commit ...                 # deploy refuses uncommitted changes
-./hetzner/rebuild.sh xraya     # asks for iztiev's sudo password on xraya
+./scripts/rebuild.sh xraya     # asks for iztiev's sudo password on xraya
 git push
 ```
 
@@ -203,12 +203,12 @@ Hetzner's own systems. So:
    or **Rebuild** with Ubuntu (same key).
 2. Install:
    ```bash
-   ./hetzner/install.sh xraya
+   ./scripts/install.sh xraya
    ```
    It takes the IP from the SSH config (`Host xraya`), logs in as root with
    `~/.ssh/id_hetzner` (passphrase asked once), asks for `WIPE` and builds the
    system on the server, in the installer.
-   `./hetzner/install.sh --kexec-only xraya` only boots the installer and
+   `./scripts/install.sh --kexec-only xraya` only boots the installer and
    shows the disks, without writing anything.
 3. **Same host key as before** (stored in `secrets/hostkeys/xraya.yaml`,
    admin key only): nothing in the repo changes, workstations keep trusting

@@ -6,9 +6,9 @@
 #
 # Install (wipes the disk; from a workstation, anthea booted into Hetzner's
 # Rescue or Ubuntu with the id_hetzner key; see docs/hetzner-servers.md):
-#   ./hetzner/install.sh anthea
+#   ./scripts/install.sh anthea
 # Rebuild from a workstation:
-#   ./hetzner/rebuild.sh anthea
+#   ./scripts/rebuild.sh anthea
 { config, ... }:
 {
   imports = [

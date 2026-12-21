@@ -61,6 +61,10 @@ in
   # COSMIC brought system76-power; power-profile-auto (default.nix) needs it.
   hardware.system76.power-daemon.enable = true;
 
+  # COSMIC also brought the GPU drivers (Mesa in /run/opengl-driver). Without
+  # them Vulkan finds no device and llama-server quietly runs on the CPU.
+  hardware.graphics.enable = true;
+
   # ── Model server ──
   systemd.tmpfiles.rules = [ "d ${modelsDir} 0755 iztiev users -" ];
 

@@ -25,6 +25,11 @@ lib.mkIf osConfig.services.cosmic.enable {
       "ctrl+c" = "copy_to_clipboard";
       "ctrl+v" = "paste_from_clipboard";
       "ctrl+shift+c" = "copy_or_interrupt";
+      # Shift+Enter as ESC Enter (= Alt+Enter), which Claude Code takes as a new
+      # line. Directly in Kitty it would tell Shift+Enter apart anyway, but not
+      # through tmux (multiclaude, also over SSH): tmux can't ask Kitty for
+      # modified keys, so it got a plain Enter and sent the prompt.
+      "shift+enter" = "send_text all \\x1b\\r";
     };
 
     settings = {

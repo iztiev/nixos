@@ -269,14 +269,20 @@ in
     };
     systemd.services.seafile-search-config = {
       description = "Point Seafile's search at SeaSearch";
-      serviceConfig.Type = "oneshot";
+      # Stays active after running: a PathExists unit starts its service again
+      # whenever it's inactive and the file exists, which looped otherwise
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
       script = ''
         # Already set: nothing to do (also on every later boot)
         ${searchConfig} || exit 0
-        # Changed: restart Seafile to apply, after its first-time setup
-        # (it answers on port 8000 once it's done), at most 10 minutes
+        # Changed: restart Seafile to apply, after its first-time setup: once
+        # the login page loads (nginx in the container answers earlier, with
+        # an error, so -f), at most 10 minutes
         for _ in $(seq 120); do
-          ${pkgs.curl}/bin/curl -so /dev/null http://${cfg.listenAddress}:8000/ && break
+          ${pkgs.curl}/bin/curl -sfo /dev/null http://${cfg.listenAddress}:8000/accounts/login/ && break
           sleep 5
         done
         systemctl restart podman-seafile.service

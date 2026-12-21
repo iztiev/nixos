@@ -68,10 +68,7 @@
     enable = true;
     enableCompletion = true;
     shellAliases = {
-      # No #name: nixos-rebuild picks the config named after this machine's hostname.
-      # --sudo: evaluate and build as iztiev, sudo only to activate. Root has no
-      # SSH key, so it couldn't fetch private inputs (e.g. a git+ssh repo).
-      rebuild = "nixos-rebuild switch --flake ~/nixos --sudo";
+      # rebuild [specialisation]: a command now (modules/home-manager/update)
       rebuild-home = "nixos-rebuild switch --flake ~/nixos --sudo";
       cleanup = "sudo nix-env --delete-generations +2 --profile /nix/var/nix/profiles/system && nix-env --delete-generations +2 && sudo nix-collect-garbage -d && before=$(du -sb /nix/store | cut -f1) && sudo nix store optimise && after=$(du -sb /nix/store | cut -f1) && saved=$((before-after)) && echo Optimise freed: $(numfmt --to=iec-i --suffix=B $saved)";
       ytd = "yt-dlp --cookies-from-browser firefox -f 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio' --merge-output-format mp4";

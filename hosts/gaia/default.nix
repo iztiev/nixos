@@ -14,6 +14,9 @@
   nixpkgs.hostPlatform = "x86_64-linux";
   networking.hostName = "gaia";
 
+  # pi, with thea's model server as a provider
+  home-manager.users.iztiev.imports = [ ./home/pi.nix ];
+
   # ── T2 support (nixos-hardware apple-t2) ──
   # t2linux kernel: keyboard, trackpad, NVMe, fans, battery behind the T2.
   # Built from nixpkgs-stable instead of the system's nixpkgs: that exact build

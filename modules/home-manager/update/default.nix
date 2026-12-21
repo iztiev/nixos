@@ -1,8 +1,36 @@
 { pkgs, ... }:
 
 # `update`: refresh flake inputs, rebuild, then commit and push flake.lock.
+# `rebuild`: rebuild from ~/nixos as it is.
+# `reboot`: reboot into the running specialisation (or main); see below.
+#
+# Both take the name of one of this machine's specialisations (e.g. `update
+# llm`, `rebuild llm` on thea) and switch into it; without one they switch to
+# the default system, also when a specialisation is running now. Any other
+# word given to update is a flake input name, as before.
+let
+  # Sets $spec_args: --specialisation <name> when a word in "$@" names one of
+  # this machine's specialisations, and $rest: the other words. Only the
+  # names are evaluated, so this is quick.
+  pickSpecialisation = ''
+    host=$(cat /proc/sys/kernel/hostname)
+    specs=$(nix eval --json "$repo#nixosConfigurations.$host.config.specialisation" \
+      --apply builtins.attrNames)
+    spec_args=()
+    rest=()
+    for word in "$@"; do
+      if ${pkgs.jq}/bin/jq -e --arg w "$word" 'index($w) != null' <<<"$specs" >/dev/null; then
+        [ ''${#spec_args[@]} -eq 0 ] || { echo "only one specialisation at a time" >&2; exit 1; }
+        spec_args=(--specialisation "$word")
+      else
+        rest+=("$word")
+      fi
+    done
+  '';
+in
 {
-  # `update` refreshes every input, `update llm-agents` just the ones named.
+  # `update` refreshes every input, `update llm-agents` just the ones named,
+  # `update llm` all of them and then switches into thea's llm entry.
   # It first pulls, so it builds on the lock another machine already pushed
   # (rhea and thea update the same flake.lock); a local commit not yet pushed
   # stops it before anything changes. It rebuilds whenever the lock differs
@@ -31,7 +59,8 @@
           exit 1
         fi
 
-        nix flake update --flake "$repo" "$@"
+        ${pickSpecialisation}
+        nix flake update --flake "$repo" "''${rest[@]}"
 
         # nixpkgs-llm-agents back onto llm-agents' own nixpkgs revision
         # (flake.nix): only builds made with it are in numtide's cache.
@@ -42,10 +71,12 @@
 
         # Rebuild unless this exact lock was already built here: covers locks
         # changed by the pull, by the update, or left by a failed earlier run.
+        # A specialisation asked for: always switch (the build is cached if
+        # the lock was built already), the point is to get into it.
         lock=$(git hash-object flake.lock)
-        if [ "$lock" = "$built" ]; then
+        if [ "$lock" = "$built" ] && [ ''${#spec_args[@]} -eq 0 ]; then
           echo "update: already built with this flake.lock, nothing to rebuild."
-        elif nixos-rebuild switch --flake "$repo" --sudo; then
+        elif nixos-rebuild switch --flake "$repo" --sudo "''${spec_args[@]}"; then
           mkdir -p "$(dirname "$state")"
           echo "$lock" > "$state"
         else
@@ -72,6 +103,77 @@
           exit 1
         fi
         echo "update: rebuilt, committed and pushed: $(git log -1 --format=%s)"
+      '';
+    })
+
+    # rebuild [specialisation]: nixos-rebuild switch from ~/nixos. No #name:
+    # nixos-rebuild picks the config named after this machine's hostname.
+    # --sudo: evaluate and build as iztiev, sudo only to activate. Root has no
+    # SSH key, so it couldn't fetch private inputs (e.g. a git+ssh repo).
+    (pkgs.writeShellApplication {
+      name = "rebuild";
+      text = ''
+        repo="$HOME/nixos"
+        ${pickSpecialisation}
+        if [ ''${#rest[@]} -gt 0 ]; then
+          echo "rebuild: no specialisation named: ''${rest[*]} (this machine has: $specs)" >&2
+          exit 1
+        fi
+        nixos-rebuild switch --flake "$repo" --sudo "''${spec_args[@]}"
+      '';
+    })
+
+    # reboot [main | specialisation]: reboot into the newest generation, as
+    # the default system (main) or one of its specialisations. Without a
+    # word: whichever of them is running now. Once only (systemd's one-shot
+    # boot entry); the boot menu default stays as it is. Before the system's
+    # own reboot in PATH; `sudo reboot` still runs that one.
+    (pkgs.writeShellApplication {
+      name = "reboot";
+      runtimeInputs = [ pkgs.gnugrep pkgs.coreutils ];
+      text = ''
+        profile=/nix/var/nix/profiles/system
+        newest=$(readlink -f "$profile")
+
+        # What runs now: a specialisation of some generation, or a default
+        # system (main).
+        running=$(readlink -f /run/current-system)
+        current=main
+        for spec in "$profile"-*-link/specialisation/*; do
+          [ -e "$spec" ] || continue
+          if [ "$(readlink -f "$spec")" = "$running" ]; then
+            current=$(basename "$spec")
+          fi
+        done
+
+        if [ $# -gt 1 ]; then
+          echo "usage: reboot [main | specialisation]" >&2
+          exit 1
+        fi
+        want=''${1:-$current}
+
+        if [ "$want" = main ]; then
+          target=$newest
+        elif [ -e "$newest/specialisation/$want" ]; then
+          target=$(readlink -f "$newest/specialisation/$want")
+        else
+          have=""
+          for s in "$newest"/specialisation/*; do
+            [ -e "$s" ] && have+="$(basename "$s") "
+          done
+          echo "reboot: no specialisation '$want' in the newest generation (has: main $have)" >&2
+          exit 1
+        fi
+
+        # The boot entry of that system (root-only: /boot is 0700). Entries
+        # name the system by its init path.
+        entry=$(sudo grep -lF "$target/init" /boot/loader/entries/*.conf | head -1 || true)
+        if [ -z "$entry" ]; then
+          echo "reboot: no boot entry for $want ($target); run rebuild first?" >&2
+          exit 1
+        fi
+        echo "reboot: into $want (now: $current)"
+        sudo systemctl reboot --boot-loader-entry="$(basename "$entry")"
       '';
     })
   ];

@@ -1,4 +1,6 @@
 { pkgs, lib, osConfig, ... }: {
+  imports = [ ./multiclaude.nix ];   # tmux with four Claude Code panes
+
   # All from the llm-agents overlay (flake.nix), not nixpkgs: it tracks
   # upstream releases far more closely than nixpkgs does.
   home.packages = with pkgs.llm-agents; [

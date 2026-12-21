@@ -184,29 +184,14 @@
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): thea.ts.iztiev.dev ──
   services.tailnet.enable = true;
 
-  # ── "llm" boot entry: headless model runner ──
-  # A second boot menu entry, "thea (llm)": no desktop, used over SSH and the
-  # tailnet (roles/home-server.nix, as gaia), all memory for the model.
-  # Switch without a reboot:
+  # ── "llm" boot entry: headless model runner (llm.nix) ──
+  # A second boot menu entry, "thea (llm)": no desktop, llama-server for
+  # agents on other machines over the tailnet. Switch without a reboot:
   #   sudo /run/current-system/specialisation/llm/bin/switch-to-configuration switch
   # and back: sudo /nix/var/nix/profiles/system/bin/switch-to-configuration switch
-  specialisation.llm.configuration = {
-    system.nixos.tags = [ "llm" ];
-
-    roles.desktop.enable = lib.mkForce false;
-    roles.homeServer.enable = true;
-    services.cosmic.enable = lib.mkForce false;
-    hardware.asus-zenbook-a16.audio.enable = lib.mkForce false;
-
-    # From roles.desktop, still needed here: Wi-Fi (its saved networks are
-    # NetworkManager/iwd state on disk, shared with the desktop entry).
-    networking.networkmanager.enable = true;
-    networking.networkmanager.wifi.backend = "iwd";
-    networking.wireless.enable = false;
-
-    # COSMIC brought system76-power; power-profile-auto (above) needs it.
-    hardware.system76.power-daemon.enable = true;
-  };
+  # While in it, rebuild with --specialisation llm, or the switch goes back
+  # to the desktop.
+  specialisation.llm.configuration.imports = [ ./llm.nix ];
 
   system.stateVersion = "27.05";
 }

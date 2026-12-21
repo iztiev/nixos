@@ -17,7 +17,7 @@ keys:
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:
-  # Every host: user passwords
+  # Every host: user passwords, git commit email, the GitHub SSH key
   - path_regex: secrets/common\.yaml$
     key_groups:
       - age:

@@ -22,6 +22,12 @@ in
     source = ../../../keys/users + "/${host}.pub";
   };
 
+  # ── GitHub key, on every host (modules/nixos/services/sops.nix) ──
+  home.file.".ssh/id_github" = {
+    source = config.lib.file.mkOutOfStoreSymlink osConfig.sops.secrets."private_keys/id_github".path;
+    force = true;
+  };
+
   # ── Disable SSH Agent ──
   # Prevents gcr-ssh-agent from starting and caching SSH keys
   # You will be prompted for your passphrase on every SSH use
@@ -56,10 +62,10 @@ in
     fi
   '';
 
-  # Build id_github.pub using the email-gmail secret
+  # Build id_github.pub using the git-email secret (every host)
   home.activation.sshGithubPubKey = config.lib.dag.entryAfter ["writeBoundary"] ''
-    if [ -f /run/secrets/email-gmail ]; then
-      EMAIL_GMAIL=$(cat /run/secrets/email-gmail)
+    if [ -f ${osConfig.sops.secrets.git-email.path} ]; then
+      EMAIL_GMAIL=$(cat ${osConfig.sops.secrets.git-email.path})
       SSH_PUB_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPFPV4++2NsKJGEs8q9U0CTQ0S1jYLW6nGU/0Xx5F8mC $EMAIL_GMAIL"
 
       mkdir -p "$HOME/.ssh"
@@ -67,7 +73,7 @@ in
       $DRY_RUN_CMD chmod 644 "$HOME/.ssh/id_github.pub"
       echo "Created id_github.pub with email from sops secret"
     else
-      echo "Warning: /run/secrets/email-gmail not found, skipping id_github.pub creation"
+      echo "Warning: git-email secret not found, skipping id_github.pub creation"
     fi
   '';
 

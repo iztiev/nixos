@@ -5,7 +5,8 @@
     ];
 
     # Secrets are split by who may read them (recipients in .sops.yaml):
-    #   secrets/common.yaml       every host: user passwords, git commit email
+    #   secrets/common.yaml       every host: user passwords, git commit email,
+    #                             the GitHub SSH key
     #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
     #                             private keys (+ the git/netrc/npm/pip files
     #                             built from them), VLESS server, WiFi
@@ -44,6 +45,13 @@
                 iztiev-password = {};
                 root-password = {};
                 git-email = {};
+                # GitHub SSH key: every machine pulls and pushes this repo.
+                # ~/.ssh/id_github (Home Manager ssh/default.nix), and
+                # /etc/ssh/ssh_config for hosts without Home Manager (roles/common.nix)
+                "private_keys/id_github" = {
+                    owner = "iztiev";
+                    mode = "0400";
+                };
             };
 
             # Git identity, included from /etc/gitconfig (roles/common.nix) on
@@ -111,10 +119,6 @@
                     mode = "0400";
                 };
                 "private_keys/id_dilcher" = {
-                    owner = "iztiev";
-                    mode = "0400";
-                };
-                "private_keys/id_github" = {
                     owner = "iztiev";
                     mode = "0400";
                 };

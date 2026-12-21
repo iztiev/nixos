@@ -28,9 +28,8 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/iztiev/nixos"
-# Remote for the installed copy: fetch over HTTPS (public repo, works with no
-# key, as on servers like gaia), push over SSH (workstations have the GitHub
-# key after first boot)
+# Remote for the installed copy: SSH, with the GitHub key every machine gets
+# from the secrets at first boot
 REPO_SSH_URL="git@github.com:iztiev/nixos.git"
 SRC=/tmp/nixos
 USER_NAME=iztiev
@@ -245,8 +244,8 @@ GH_TMP=$(mktemp -d /tmp/gh-key.XXXXXX)
 TMP_PATHS+=("$GH_TMP")
 chmod 700 "$GH_TMP"
 SOPS_AGE_KEY_FILE="$KEY_TMP" "${NIX[@]}" shell nixpkgs#sops -c \
-  sops -d --extract '["private_keys"]["id_github"]' "$SRC/secrets/workstation.yaml" > "$GH_TMP/id_github" \
-  || die "could not decrypt private_keys/id_github from secrets/workstation.yaml"
+  sops -d --extract '["private_keys"]["id_github"]' "$SRC/secrets/common.yaml" > "$GH_TMP/id_github" \
+  || die "could not decrypt private_keys/id_github from secrets/common.yaml"
 chmod 600 "$GH_TMP/id_github"
 printf '%s\n' "$GITHUB_HOST_KEY" > "$GH_TMP/known_hosts"
 # -F /dev/null: ignore any ssh config, so only this key is offered
@@ -271,7 +270,7 @@ DST="/mnt/home/$USER_NAME/nixos"
 mkdir -p "/mnt/home/$USER_NAME"
 cp -a "$SRC" "$DST"
 "${NIX[@]}" shell nixpkgs#git -c \
-  git -C "$DST" remote set-url --push origin "$REPO_SSH_URL"
+  git -C "$DST" remote set-url origin "$REPO_SSH_URL"
 
 if compgen -G "/etc/NetworkManager/system-connections/*.nmconnection" >/dev/null; then
   mkdir -p /mnt/etc/NetworkManager/system-connections

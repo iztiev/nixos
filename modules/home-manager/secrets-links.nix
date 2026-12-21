@@ -12,7 +12,6 @@ in
 lib.mkIf osConfig.secrets.personal.enable {
   home.file = {
     ".ssh/id_dilcher" = secret "private_keys/id_dilcher";
-    ".ssh/id_github" = secret "private_keys/id_github";
     ".ssh/id_hetzner" = secret "private_keys/id_hetzner";
     ".ssh/id_iztiev" = secret "private_keys/id_iztiev";
     ".ssh/id_megahost" = secret "private_keys/id_megahost";

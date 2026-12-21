@@ -105,7 +105,12 @@
       extraHostNames = [ "${host}.ts.iztiev.dev" ];
       publicKeyFile = ../../../keys/hosts + "/${name}";
     })
-    (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/hosts));
+    (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/hosts))
+    // {
+      # GitHub's published host key, pinned
+      "github.com".publicKey =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+    };
 
   # ── Git identity ──
   # Every machine commits as me: name and email from the sops template
@@ -115,6 +120,14 @@
     enable = true;
     config.include.path = config.sops.templates."gitconfig-identity".path;
   };
+
+  # ── GitHub ──
+  # Every machine reaches GitHub with the GitHub key (services/sops.nix), also
+  # without Home Manager (host key pinned in knownHosts above).
+  programs.ssh.extraConfig = ''
+    Host github.com
+      IdentityFile ${config.sops.secrets."private_keys/id_github".path}
+  '';
 
   # ── System Packages ──
   environment.systemPackages = with pkgs; [

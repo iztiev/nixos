@@ -107,6 +107,15 @@
     })
     (lib.filterAttrs (name: _: lib.hasSuffix ".pub" name) (builtins.readDir ../../../keys/hosts));
 
+  # ── Git identity ──
+  # Every machine commits as me: name and email from the sops template
+  # gitconfig-identity (services/sops.nix), in /etc/gitconfig, so it also
+  # works on minimal servers (no Home Manager) and for sudo git.
+  programs.git = {
+    enable = true;
+    config.include.path = config.sops.templates."gitconfig-identity".path;
+  };
+
   # ── System Packages ──
   environment.systemPackages = with pkgs; [
     vim

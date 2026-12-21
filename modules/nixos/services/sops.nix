@@ -5,7 +5,7 @@
     ];
 
     # Secrets are split by who may read them (recipients in .sops.yaml):
-    #   secrets/common.yaml       every host: user passwords
+    #   secrets/common.yaml       every host: user passwords, git commit email
     #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
     #                             private keys (+ the git/netrc/npm/pip files
     #                             built from them), VLESS server, WiFi
@@ -43,6 +43,19 @@
             secrets = {
                 iztiev-password = {};
                 root-password = {};
+                git-email = {};
+            };
+
+            # Git identity, included from /etc/gitconfig (roles/common.nix) on
+            # every host, so any machine can commit. Readable by all: it only
+            # keeps the address out of this public repo, not from local users.
+            templates."gitconfig-identity" = {
+                mode = "0444";
+                content = ''
+                    [user]
+                        name = Timur Izmagambetov
+                        email = ${config.sops.placeholder.git-email}
+                '';
             };
         };
 
@@ -117,16 +130,6 @@
                     owner = "iztiev";
                     mode = "0400";
                 };
-            };
-
-            # Git config include with the secret email (read by programs.git.includes)
-            templates."gitconfig-email" = {
-                owner = "iztiev";
-                mode = "0400";
-                content = ''
-                    [user]
-                        email = ${config.sops.placeholder.email-gmail}
-                '';
             };
 
             # Create .netrc file with nexus credentials

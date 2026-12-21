@@ -32,6 +32,11 @@
   # Intel iGPU only (apple-gmux switches the panel to it at boot). The AMD
   # Radeon 5500M stays driven by amdgpu, which powers it down when idle.
   hardware.apple-t2.enableIGPU = true;
+  # Console on the iGPU's framebuffer. The firmware's one (simpledrm, fb0) is
+  # on the AMD GPU; i915 comes up as fb1, and when amdgpu takes fb0 away the
+  # console falls back to a dummy device: a lit, black screen. map:1 puts
+  # every console on fb1, so it appears as soon as i915 loads.
+  boot.kernelParams = [ "fbcon=map:1" ];
   # Wi-Fi/Bluetooth firmware (downloaded from a macOS recovery image): not
   # needed, gaia is on Ethernet.
   hardware.apple-t2.firmware.enable = false;

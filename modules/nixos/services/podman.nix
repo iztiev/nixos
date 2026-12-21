@@ -3,11 +3,9 @@
 # Rootless Podman for every user, in place of Docker: no daemon; each user's
 # containers live in their own storage (~/.local/share/containers).
 #
-# Docker compatibility: the `docker` command is Podman, and DOCKER_HOST points
-# at the user's Podman socket, so docker-compose, dive, testcontainers and
-# editors' dev containers talk to Podman. (Developer machines also have real,
-# rootless Docker, roles/developer.nix, used only inside dev shells that ask
-# for it; this `docker` takes precedence over its CLI everywhere else.)
+# Docker compatibility: the `docker` command is Podman (dockerCompat), and
+# DOCKER_HOST points at the user's Podman socket, so docker-compose, dive,
+# testcontainers and editors' dev containers talk to Podman.
 #
 # Registry logins (`podman login`, `docker login`, `podman compose`) all go to
 # ~/.docker/config.json (REGISTRY_AUTH_FILE below): Podman's default file is
@@ -41,9 +39,7 @@ in
   config = lib.mkIf cfg.enable {
     virtualisation.podman = {
       enable = true;
-      # `docker` runs podman: below, rather than dockerCompat, so that it wins
-      # over Docker's own CLI where that is installed too
-      dockerCompat = false;
+      dockerCompat = true; # `docker` runs podman
       # Container names resolve on the default network too (compose networks
       # already have DNS).
       defaultNetwork.settings.dns_enabled = true;
@@ -69,10 +65,6 @@ in
     '';
 
     environment.systemPackages = with pkgs; [
-      (lib.hiPrio (runCommand "podman-docker-compat" { } ''
-        mkdir -p $out/bin
-        ln -s ${podman}/bin/podman $out/bin/docker
-      ''))
       docker-compose # also what `podman compose` / `docker compose` run
       dive           # image layers: dive --source podman <image>
       podman-tui     # container overview (ctop is Docker-only)

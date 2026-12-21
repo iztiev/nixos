@@ -6,12 +6,20 @@
 # rendered configs rely on Docker's embedded DNS (nginx's resolver 127.0.0.11,
 # pg_hba entries by container name), as on the platform they deploy to.
 #
-# Elsewhere `docker` is Podman (services.podman-custom). In here it is the real
-# Docker CLI, talking to this user's rootless Docker daemon (roles.developer),
-# which entering the shell starts; it keeps running afterwards, until
-# `systemctl --user stop docker` or logout. Start claude in here too, so its
+# Docker comes only with this shell, nothing is installed system-wide:
+# entering it starts this user's rootless Docker daemon as a transient user
+# service (docker-rootless), with what rootless Podman already needs from the
+# system (newuidmap, subordinate UIDs). It keeps running after the shell
+# exits, until `systemctl --user stop docker-rootless` or logout. Images and
+# containers are in ~/.local/share/docker, apart from Podman's.
+#
+# Elsewhere `docker` is Podman (services.podman-custom); in here it's Docker,
+# and DOCKER_HOST points at Docker's socket. Start claude in here too, so its
 # commands get the same `docker`.
 { pkgs }:
+let
+  daemonPath = pkgs.lib.makeBinPath (with pkgs; [ docker rootlesskit slirp4netns iptables ]);
+in
 pkgs.mkShell {
   name = "liquid-gen-apps";
 
@@ -26,9 +34,14 @@ pkgs.mkShell {
 
   shellHook = ''
     export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
-    if ! systemctl --user is-active --quiet docker.service; then
-      echo "Starting rootless Docker (systemctl --user stop docker to stop it)..."
-      systemctl --user start docker.service || echo "Docker didn't start: journalctl --user -u docker" >&2
+    if ! systemctl --user is-active --quiet docker-rootless.service; then
+      echo "Starting rootless Docker (systemctl --user stop docker-rootless to stop it)..."
+      # Type=notify: returns once the daemon is ready
+      systemd-run --user --quiet --collect --unit=docker-rootless \
+        -p Type=notify -p NotifyAccess=all -p Delegate=yes -p KillMode=mixed \
+        --setenv=PATH="/run/wrappers/bin:${daemonPath}:/run/current-system/sw/bin" \
+        ${pkgs.docker}/bin/dockerd-rootless \
+        || echo "Docker didn't start: journalctl --user -u docker-rootless" >&2
     fi
   '';
 }

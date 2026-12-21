@@ -29,9 +29,9 @@ devshells/              development shells per project: develop <name> (nix deve
 A NixOS module is switched on by an option it declares, e.g. `services.podman-custom.enable`
 in `modules/nixos/services/podman.nix`; hosts and roles set these.
 
-Containers are rootless Podman everywhere, and `docker` is Podman. Developer machines (rhea, thea,
-gaia) also have rootless Docker for projects that need the real thing: its daemon starts only
-from a dev shell that uses it, and only there does `docker` mean Docker.
+Containers are rootless Podman everywhere, and `docker` is Podman. A project that needs the real
+Docker gets it from its dev shell (`develop liquid-gen-apps`): the shell starts a rootless Docker
+daemon for the user, and only there does `docker` mean Docker; nothing of it is installed system-wide.
 
 ---
 

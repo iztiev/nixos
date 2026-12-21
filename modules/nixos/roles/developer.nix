@@ -12,12 +12,6 @@
 #
 # Home Manager links the files into $HOME and adds the registry login to
 # ~/.docker/config.json (home-manager/developer.nix).
-#
-# Rootless Docker, next to Podman, for projects that need real Docker (their
-# configs use Docker's embedded DNS): a per-user daemon on
-# $XDG_RUNTIME_DIR/docker.sock, not started at login; the dev shells that use
-# it start it (devshells/liquid-gen-apps.nix). The `docker` command and
-# DOCKER_HOST stay Podman's outside those shells (services/podman.nix).
 { config, lib, ... }:
 
 with lib;
@@ -34,13 +28,6 @@ in
     # run as on other distributions. Python with native builds: the dev shell
     # devshells/dip-liquid-mx.nix (develop dip-liquid-mx).
     programs.nix-ld.enable = true;
-
-    virtualisation.docker.rootless = {
-      enable = true;
-      setSocketVariable = false; # DOCKER_HOST stays Podman's
-    };
-    # Started by the dev shells that need it, not at every login
-    systemd.user.services.docker.wantedBy = mkForce [ ];
 
     sops.secrets = {
       nexus-login = secret;

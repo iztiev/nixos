@@ -46,7 +46,6 @@ with lib;
     };
 
     environment.systemPackages = with pkgs; [
-      nvtop # htop for the GPU (all families; nvtopPackages.* is deprecated)
       nvidia-vaapi-driver # Hardware video acceleration
     ];
   };

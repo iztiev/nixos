@@ -12,7 +12,7 @@
 #
 # Home Manager links the files into $HOME and adds the registry login to
 # ~/.docker/config.json (home-manager/developer.nix).
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 with lib;
 
@@ -28,6 +28,10 @@ in
     # run as on other distributions. Python with native builds: the dev shell
     # devshells/dip-liquid-mx.nix (develop dip-liquid-mx).
     programs.nix-ld.enable = true;
+
+    # htop for the GPU, every family (NVIDIA, AMD, Intel, Adreno): e.g. whether
+    # llama-server on thea really runs on the GPU
+    environment.systemPackages = [ pkgs.nvtop ];
 
     sops.secrets = {
       nexus-login = secret;

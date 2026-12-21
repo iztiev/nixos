@@ -119,7 +119,7 @@ Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, loca
 the GitHub key, so any machine can commit and push this repo). Workstations add `desktop` (GUI,
 Home Manager apps, Kitty as the terminal); gaia adds `homeServer` (headless, always on, Home
 Manager's shell side); the Hetzner servers add `minimal` (no Home Manager, dev tools or docs).
-rhea, thea and gaia add `developer` (the work Nexus for pip and npm, its Docker registry, nix-ld).
+rhea, thea and gaia add `developer` (the work Nexus for pip and npm, its Docker registry, nix-ld, nvtop).
 Each host's own parts are in `hosts/<name>/default.nix`.
 
 Secrets (`secrets/`, recipients in `.sops.yaml`): `common.yaml` every host (passwords, git email,

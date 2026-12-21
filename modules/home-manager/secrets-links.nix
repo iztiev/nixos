@@ -15,9 +15,5 @@ lib.mkIf osConfig.secrets.personal.enable {
     ".ssh/id_hetzner" = secret "private_keys/id_hetzner";
     ".ssh/id_iztiev" = secret "private_keys/id_iztiev";
     ".ssh/id_megahost" = secret "private_keys/id_megahost";
-
-    ".netrc" = template "netrc";
-    ".npmrc" = template "npmrc";
-    ".config/pip/pip.conf" = template "pip-conf";
   };
 }

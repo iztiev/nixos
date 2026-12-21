@@ -27,13 +27,22 @@ creation_rules:
           - *gaia
           - *xraya
           - *anthea
-  # Workstations (roles.desktop): emails, Nexus, SSH private keys, VLESS server, WiFi
+  # Workstations (roles.desktop): emails, SSH private keys, VLESS server, WiFi
   - path_regex: secrets/workstation\.yaml$
     key_groups:
       - age:
           - *admin
           - *rhea
           - *thea
+  # Developer machines (roles.developer): Nexus login, password and auth
+  # (base64 of login:password) for pip, ~/.netrc, npm and the Docker registry
+  - path_regex: secrets/developer\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *rhea
+          - *thea
+          - *gaia
   # Each server's own SSH host key, so a reinstall keeps it (scripts/install.sh).
   # Admin only: the host has its key on disk already.
   - path_regex: secrets/hostkeys/[^/]+\.yaml$

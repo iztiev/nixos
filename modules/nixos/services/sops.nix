@@ -7,15 +7,16 @@
     # Secrets are split by who may read them (recipients in .sops.yaml):
     #   secrets/common.yaml       every host: user passwords, git commit email,
     #                             the GitHub SSH key
-    #   secrets/workstation.yaml  workstations: emails, Nexus credentials, SSH
-    #                             private keys (+ the git/netrc/npm/pip files
-    #                             built from them), VLESS server, WiFi
+    #   secrets/workstation.yaml  workstations: emails, SSH private keys,
+    #                             VLESS server, WiFi
+    #   secrets/developer.yaml    rhea, thea, gaia: the work Nexus credentials
+    #                             (roles/developer.nix)
     #   secrets/hosts/<host>.yaml one machine: its SSH key id_<host> (below),
     #                             its VLESS client identity (xray.nix)
     # The personal part follows this option, and so do Home Manager's
     # secrets-links.nix and git include.
     options.secrets.personal.enable =
-        lib.mkEnableOption "personal workstation secrets (emails, Nexus, SSH private keys)";
+        lib.mkEnableOption "personal workstation secrets (emails, SSH private keys)";
 
     # Every secret value must be a YAML string: sops-install-secrets
     # rejects ints/bools ("the value of key '' is not a string") before rendering any
@@ -110,18 +111,6 @@
                     owner = "iztiev";
                     mode = "0400";
                 };
-                nexus-login = {
-                    owner = "iztiev";
-                    mode = "0400";
-                };
-                nexus-password = {
-                    owner = "iztiev";
-                    mode = "0400";
-                };
-                nexus-npm-auth = {
-                    owner = "iztiev";
-                    mode = "0400";
-                };
                 "private_keys/id_dilcher" = {
                     owner = "iztiev";
                     mode = "0400";
@@ -138,41 +127,6 @@
                     owner = "iztiev";
                     mode = "0400";
                 };
-            };
-
-            # Create .netrc file with nexus credentials
-            templates."netrc" = {
-                owner = "iztiev";
-                mode = "0600";
-                content = ''
-                    machine nexus.env.liquidvu.com
-                    	login ${config.sops.placeholder.nexus-login}
-                    	password ${config.sops.placeholder.nexus-password}
-                '';
-            };
-
-            # Create .npmrc file with nexus registry
-            templates."npmrc" = {
-                owner = "iztiev";
-                mode = "0600";
-                content = ''
-                    registry=https://nexus.env.liquidvu.com/repository/npm-all/
-                    email=${config.sops.placeholder.email-work}
-                    always-auth=true
-                    //nexus.env.liquidvu.com/repository/npm-all/:_auth=${config.sops.placeholder.nexus-npm-auth}
-                '';
-            };
-
-            # Create pip.conf file with nexus pypi registry
-            templates."pip-conf" = {
-                owner = "iztiev";
-                mode = "0600";
-                content = ''
-                    [global]
-                    index = https://nexus.env.liquidvu.com/repository/pypi-all/pypi
-                    index-url = https://nexus.env.liquidvu.com/repository/pypi-all/simple
-                    keyring-provider = subprocess
-                '';
             };
         };
       })

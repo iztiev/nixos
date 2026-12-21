@@ -12,6 +12,7 @@
   networking.hostName = "rhea";
 
   roles.desktop.enable = true;
+  roles.developer.enable = true;  # work Nexus: pip, npm, Docker registry
 
   # Home Manager parts that only fit rhea: its two monitors' layout, and no
   # screen-off (so no auto-lock) on idle.

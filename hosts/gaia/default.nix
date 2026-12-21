@@ -47,6 +47,7 @@
 
   # Boot loader, no sleep, lid ignored, screen blanking: roles/home-server.nix
   roles.homeServer.enable = true;
+  roles.developer.enable = true;  # work Nexus: pip, npm, Docker registry
 
   # ── Always on ──
   # Always on the charger: hold the battery at 80% (the t2linux kernel's

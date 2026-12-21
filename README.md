@@ -84,7 +84,8 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale). Workstations add
 `desktop` (GUI, Home Manager apps); single-purpose servers add `minimal` (no Home Manager,
-dev tools or docs). Each host's own parts are in `hosts/<name>/default.nix`.
+dev tools or docs). rhea, thea and gaia add `developer` (the work Nexus for pip and npm, and its
+Docker registry). Each host's own parts are in `hosts/<name>/default.nix`.
 
 ### Network
 

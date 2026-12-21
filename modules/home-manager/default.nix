@@ -3,6 +3,7 @@
 { lib, osConfig, ... }: {
   imports = [
     ./ai/default.nix
+    ./developer.nix
     ./development/default.nix
     ./ssh/default.nix
     ./update/default.nix

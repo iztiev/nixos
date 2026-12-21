@@ -4,9 +4,14 @@
 # ARM, from either).
 #
 #   ./scripts/rebuild.sh <host>                  build and switch
+#   ./scripts/rebuild.sh <host> <specialisation> build and switch into it (thea: llm)
 #   ./scripts/rebuild.sh <host> --dirty          the same with uncommitted changes (emergencies)
-#   ./scripts/rebuild.sh <host> [--dirty] <action> [nixos-rebuild options]
+#   ./scripts/rebuild.sh <host> [--dirty] [<action>] [<specialisation>] [nixos-rebuild options]
 #                        action: switch (default), boot, test, dry-activate
+#
+# As `rebuild` on the machine itself: without a specialisation, switch goes
+# to the default system, also when the machine runs a specialisation now
+# (thea in its llm entry: ./scripts/rebuild.sh thea llm keeps it there).
 #
 # Evaluated here, built on the machine itself (--build-host), so it downloads
 # from the binary caches itself and its CPU type doesn't matter here (thea is
@@ -44,6 +49,21 @@ case "${1:-}" in
 esac
 
 [ -f "hosts/$HOST/default.nix" ] || die "no hosts/$HOST"
+
+# A specialisation by name: --specialisation <name> for nixos-rebuild
+if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+  SPECS=$(nix eval --json ".#nixosConfigurations.$HOST.config.specialisation" \
+    --apply builtins.attrNames 2>/dev/null | tr -d '[]"' | tr ',' ' ')
+  case " $SPECS " in
+    *" $1 "*) ;;
+    *) die "$HOST has no specialisation '$1' (has: ${SPECS:-none})" ;;
+  esac
+  case "$ACTION" in
+    switch|test) ;;
+    *) die "a specialisation goes with switch or test (boot always makes the default system the boot default)" ;;
+  esac
+  set -- --specialisation "$1" "${@:2}"
+fi
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   if [ "$DIRTY" -eq 1 ]; then

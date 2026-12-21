@@ -60,8 +60,9 @@ rebuild
 # Update all flake inputs, rebuild, then commit and push flake.lock
 update
 
-# Rebuild another machine from here (built there, asks for its sudo password)
-./scripts/rebuild.sh <host>
+# Rebuild another machine from here (built there, asks for its sudo password);
+# with a specialisation's name, into it (./scripts/rebuild.sh thea llm)
+./scripts/rebuild.sh <host> [<specialisation>]
 
 # Reboot another machine from here, also into one of its boot entries (e.g. thea's
 # llm model server); waits until it's back and shows what it runs

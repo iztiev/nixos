@@ -118,7 +118,7 @@ reboot llm                         # on thea: into the llm entry, once
 reboot main                        # back to the desktop
 ./scripts/reboot.sh thea llm       # the same from another machine; waits until thea is back
 rebuild llm                        # rebuild while in it (plain `rebuild` switches to the desktop)
-./scripts/rebuild.sh thea switch --specialisation llm   # the same from another machine
+./scripts/rebuild.sh thea llm      # the same from another machine
 ```
 
 `reboot` boots the entry once; the boot menu default stays the desktop. The GPU's usage shows as

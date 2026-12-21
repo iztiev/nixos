@@ -20,7 +20,7 @@ Logins use each machine's own key (`keys/users/`); gaia's host key is pinned (`k
 ```bash
 ssh gaia
 multiclaude                  # tmux with four Claude Code panes; survives disconnects
-develop dip-liquid-mx        # a project's dev shell (devshells/), then start claude in it
+develop liquid-gen-apps      # a project's dev shell (devshells/), then start claude in it
 ```
 
 - **multiclaude:** detach with Ctrl+B d, or just drop the connection; `multiclaude` brings the same

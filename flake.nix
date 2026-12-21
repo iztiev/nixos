@@ -141,6 +141,7 @@
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {
           dip-liquid-mx = import ./devshells/dip-liquid-mx.nix { inherit pkgs; };
+          liquid-gen-apps = import ./devshells/liquid-gen-apps.nix { inherit pkgs; };
         });
     };
 }

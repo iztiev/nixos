@@ -88,7 +88,7 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless home server: Podman, Claude Code agents (`multiclaude`) | installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy behind xray) | installed |
 | **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN), backed up nightly | installed |
-| **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro, files in HEL1 Object Storage, backed up nightly | prepared |
+| **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro, files in HEL1 Object Storage, backed up nightly | installed |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale, git identity and
 the GitHub key, so any machine can commit and push this repo). Workstations add `desktop` (GUI,

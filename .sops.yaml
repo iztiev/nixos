@@ -15,7 +15,7 @@ keys:
   # anthea: placeholder (a throwaway key) until scripts/install.sh puts its host key here
   - &anthea age1zhpvak8mvjpxxdqk3qgprn8r28f2vzdpz0dcn3vz2xe3qjw27dfq7kgckr
   # freya: placeholder (a throwaway key) until scripts/install.sh puts its host key here
-  - &freya age1cy36zffqedeqwdrl6x52gvhtnz9xzf4dvepsgpkv397nxhh5q9nqa0u79h
+  - &freya age1hr4ykgpf84w4u6tcl63trcz5hk45ddahrvf5eu5jd93sygksfesqx5qgem
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:

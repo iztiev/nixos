@@ -30,7 +30,9 @@ the private interface.
 | Secrets | `secrets/hosts/freya.yaml`: `domain`, `seafile-*` (DB passwords, JWT key, first admin login, S3 access key and secret key), `backup-ssh-key`, `restic-password` |
 
 Full-text search is off (no Elasticsearch: 2 GB of RAM for one user); file names are still
-searchable. The admin account is `seafile-admin-email` / `seafile-admin-password` from the
+searchable. Seafile writes its own `seafevents.conf` on the first start; `seafile-search-off`
+(a path unit) switches indexing off there as soon as it appears and restarts Seafile once its
+setup is done, so a fresh install needs nothing by hand. The admin account is `seafile-admin-email` / `seafile-admin-password` from the
 secrets, used only when Seafile starts on an empty data folder; change the password in Seafile
 itself afterwards.
 
@@ -67,6 +69,3 @@ sudo systemctl restart podman-seafile
 A reinstall reuses freya's host key (`secrets/hostkeys/freya.yaml`). Seafile then starts empty:
 restore the database and config from the backup ([`docs/backups.md`](../../docs/backups.md#freya-seafile));
 the files are still in the buckets.
-
-The first start writes Seafile's config; search indexing is switched off from the next start on,
-so after a fresh install restart it once: `sudo systemctl restart podman-seafile`.

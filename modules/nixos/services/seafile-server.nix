@@ -26,6 +26,17 @@ let
   ph = config.sops.placeholder;
   podman = "${config.virtualisation.podman.package}/bin/podman";
   units = map (n: "podman-${n}.service") [ "seafile-db" "seafile-redis" "seafile" ];
+
+  # Seafile's own config file, written on its first start
+  seafeventsConf = "/var/lib/seafile/data/seafile/conf/seafevents.conf";
+  # Indexing off in seafevents.conf. Exit 0: it was on and is now off;
+  # exit 1: nothing changed (already off, or no file yet).
+  searchOff = pkgs.writeShellScript "seafile-search-off" ''
+    conf=${seafeventsConf}
+    [ -f "$conf" ] || exit 1
+    [ "$(${pkgs.crudini}/bin/crudini --get "$conf" "INDEX FILES" enabled 2>/dev/null)" = false ] && exit 1
+    ${pkgs.crudini}/bin/crudini --set "$conf" "INDEX FILES" enabled false
+  '';
 in
 {
   options.services.seafile-server = {
@@ -199,15 +210,37 @@ in
       };
     };
 
-    # No full-text search: seafevents would otherwise index into an
-    # Elasticsearch that isn't there. Its config is written by Seafile on the
-    # first start, so this takes effect from the second start on.
-    systemd.services.podman-seafile.preStart = ''
-      conf=/var/lib/seafile/data/seafile/conf/seafevents.conf
-      if [ -f "$conf" ]; then
-        ${pkgs.crudini}/bin/crudini --set "$conf" "INDEX FILES" enabled false
-      fi
-    '';
+    # ── No full-text search ──
+    # There's no search engine (Elasticsearch alone wants 2 GB of RAM), and
+    # with indexing on, seafevents would try one every 10 minutes and log
+    # errors. File names stay searchable.
+    #
+    # seafevents.conf is written by Seafile itself on its first start (an
+    # existing config folder would make it skip its setup, so it can't be
+    # written beforehand). Before every start, and once it appears after the
+    # first start (seafile-search-off.path), indexing is switched off; in the
+    # latter case Seafile is restarted, once it has finished setting up.
+    systemd.services.podman-seafile.preStart = "${searchOff} || true";
+
+    systemd.paths.seafile-search-off = {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathExists = seafeventsConf;
+    };
+    systemd.services.seafile-search-off = {
+      description = "Switch off Seafile's full-text indexing (no search engine)";
+      serviceConfig.Type = "oneshot";
+      script = ''
+        # Already off: nothing to do (also on every later boot)
+        ${searchOff} || exit 0
+        # Changed: restart Seafile to apply, after its first-time setup
+        # (it answers on port 8000 once it's done), at most 10 minutes
+        for _ in $(seq 120); do
+          ${pkgs.curl}/bin/curl -so /dev/null http://${cfg.listenAddress}:8000/ && break
+          sleep 5
+        done
+        systemctl restart podman-seafile.service
+      '';
+    };
 
     # ── Backup (services.backup-custom, docs/backups.md) ──
     # Nightly: a consistent dump of all three databases (one transaction,

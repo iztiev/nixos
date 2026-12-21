@@ -1,7 +1,7 @@
-# Python with native builds:  nix develop ~/nixos#python
+# dip-liquid-mx:  develop dip-liquid-mx  (= nix develop ~/nixos#dip-liquid-mx)
 #
-# For projects whose pip install compiles C extensions (lxml and xmlsec with
-# --no-binary for SAML, ...) or uses manylinux wheels (psycopg-binary,
+# Python with native builds: its pip install compiles C extensions (lxml and
+# xmlsec with --no-binary, for SAML) and uses manylinux wheels (psycopg-binary,
 # cryptography, pydantic-core). On NixOS neither works in a plain shell: no
 # compiler headers, and wheels don't find libstdc++/zlib. Create the venv in
 # here (python -m venv .venv / uv venv), and start claude in here too, so its
@@ -11,7 +11,7 @@
 # store paths of the libraries they use.
 { pkgs }:
 pkgs.mkShell {
-  name = "python";
+  name = "dip-liquid-mx";
 
   nativeBuildInputs = with pkgs; [
     python314

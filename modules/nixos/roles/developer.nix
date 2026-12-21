@@ -26,7 +26,7 @@ in
   config = mkIf config.roles.developer.enable {
     # Prebuilt Linux programs (downloaded tools, binaries in npm/pip packages)
     # run as on other distributions. Python with native builds: the dev shell
-    # devshells/python.nix (nix develop ~/nixos#python).
+    # devshells/dip-liquid-mx.nix (develop dip-liquid-mx).
     programs.nix-ld.enable = true;
 
     sops.secrets = {

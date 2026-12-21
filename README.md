@@ -23,7 +23,7 @@ install.sh              install a workstation from a live system
 scripts/                rebuild.sh (rebuild any machine from here), install.sh (install a
                         Hetzner server), xraya.sh (xraya's proxy clients), anthea.sh (the mesh VPN)
 docs/                   guides that aren't about one machine
-devshells/              development shells: nix develop ~/nixos#python (Python with native builds)
+devshells/              development shells per project: develop <name> (nix develop ~/nixos#<name>)
 ```
 
 A NixOS module is switched on by an option it declares, e.g. `services.podman-custom.enable`

@@ -136,10 +136,11 @@
     in {
       nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" "anthea" ] mkHost;
 
-      # Development shells: nix develop ~/nixos#<name> (devshells/)
+      # Development shells, one per project: develop <name>, i.e.
+      # nix develop ~/nixos#<name> (devshells/<name>.nix)
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {
-          python = import ./devshells/python.nix { inherit pkgs; };
+          dip-liquid-mx = import ./devshells/dip-liquid-mx.nix { inherit pkgs; };
         });
     };
 }

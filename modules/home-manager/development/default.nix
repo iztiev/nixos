@@ -15,6 +15,26 @@
   home.packages = with pkgs; [
     gh
 
+    # develop <name>: a project's dev shell, nix develop ~/nixos#<name>
+    # (devshells/<name>.nix); more words go to nix develop (e.g. -c cmd).
+    # Without a name: the list.
+    (writeShellApplication {
+      name = "develop";
+      text = ''
+        repo=$HOME/nixos
+        if [ $# -eq 0 ]; then
+          echo "develop <name>, one of:"
+          nix eval --raw "$repo#devShells.${pkgs.stdenv.hostPlatform.system}" \
+            --apply 's: builtins.concatStringsSep "\n" (builtins.attrNames s)' | sed 's/^/  /'
+          echo
+          exit 1
+        fi
+        name=$1
+        shift
+        exec nix develop "$repo#$name" "$@"
+      '';
+    })
+
     # Build Tools
     gcc
   ];

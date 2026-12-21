@@ -47,7 +47,8 @@ creation_rules:
           - *thea
           - *gaia
   # Documents sync (services.documents-sync): the Seafile server's URL, the
-  # account and its API token (scripts/seafile-token.sh)
+  # account and its API token (POST <url>/api2/auth-token/ with the account's
+  # username and password; it never expires, a password change deletes it)
   - path_regex: secrets/documents\.yaml$
     key_groups:
       - age:

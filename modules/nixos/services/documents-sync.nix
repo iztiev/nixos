@@ -13,10 +13,12 @@
 # and ~/.local/share/seafile.
 #
 # Secrets, secrets/documents.yaml: seafile-url, seafile-user, seafile-token
-# (an API token of that account: scripts/seafile-token.sh). Until the token
-# is set ("none"), setup waits and nothing syncs. The token never expires,
-# but changing the account's password deletes it and the sync tokens: then
-# see scripts/seafile-token.sh.
+# (an API token of that account, from POST <url>/api2/auth-token/ with its
+# username and password). Until the token is set ("none"), setup waits and
+# nothing syncs. The token never expires, but changing the account's password
+# deletes it and the machines' sync tokens: then put a new one in, rebuild,
+# and on each machine: seaf-cli desync -d ~/Documents, then
+# systemctl --user restart seafile-documents-setup.
 #
 # A folder that already has files: they are merged into the library; a file
 # that differs on both sides is kept twice (one marked SFConflict). Deleted
@@ -110,7 +112,7 @@ in
         user=$(cat ${s.seafile-user.path})
         token=$(cat ${s.seafile-token.path})
         if [ "$token" = none ]; then
-          echo "No Seafile token yet (scripts/seafile-token.sh): waiting" >&2
+          echo "No Seafile token yet (secrets/documents.yaml): waiting" >&2
           exit 1
         fi
         api() { curl -sS --fail -H "Authorization: Token $token" "$@"; }

@@ -129,7 +129,7 @@ Home Manager apps, Kitty as the terminal); gaia adds `homeServer` (headless, alw
 Manager's shell side); the Hetzner servers add `minimal` (no Home Manager, dev tools or docs).
 rhea, thea and gaia add `developer` (the work Nexus for pip and npm, its Docker registry, nix-ld, nvtop).
 They also share `~/Documents` through one Seafile library on freya (`services.documents-sync`;
-`seaf-cli status` shows it; set up with `./scripts/seafile-token.sh` once).
+`seaf-cli status` shows it).
 Each host's own parts are in `hosts/<name>/default.nix`.
 
 Secrets (`secrets/`, recipients in `.sops.yaml`): `common.yaml` every host (passwords, git email,

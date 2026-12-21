@@ -149,7 +149,10 @@ in
 
     systemd.tmpfiles.rules = [
       "d /var/lib/seafile 0750 root root -"
-      "d /var/lib/seafile/mysql 0750 root root -"
+      # Owned by MariaDB's user in the container, which takes it over on its
+      # first start: no owner or mode here, or every boot and rebuild would
+      # give it back to root and lock MariaDB out of its own data
+      "d /var/lib/seafile/mysql - - - -"
       "d /var/lib/seafile/data 0750 root root -"
       "d /var/lib/seafile/seasearch 0750 root root -"
     ];

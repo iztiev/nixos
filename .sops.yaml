@@ -46,6 +46,15 @@ creation_rules:
           - *rhea
           - *thea
           - *gaia
+  # Documents sync (services.documents-sync): the Seafile server's URL, the
+  # account and its API token (scripts/seafile-token.sh)
+  - path_regex: secrets/documents\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *rhea
+          - *thea
+          - *gaia
   # Each server's own SSH host key, so a reinstall keeps it (scripts/install.sh).
   # Admin only: the host has its key on disk already.
   - path_regex: secrets/hostkeys/[^/]+\.yaml$

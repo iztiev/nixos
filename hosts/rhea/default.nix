@@ -13,6 +13,7 @@
 
   roles.desktop.enable = true;
   roles.developer.enable = true;  # work Nexus: pip, npm, Docker registry
+  services.documents-sync.enable = true;  # ~/Documents, shared via Seafile
 
   # Home Manager parts that only fit rhea: its two monitors' layout, no
   # screen-off (so no auto-lock) on idle, and pi with thea's model server.

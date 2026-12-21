@@ -15,6 +15,7 @@
 
   roles.desktop.enable = true;
   roles.developer.enable = true;  # work Nexus: pip, npm, Docker registry
+  services.documents-sync.enable = true;  # ~/Documents, shared via Seafile
   roles.laptop.enable = true;    # battery applet in the panel
 
   # Home Manager parts that only fit thea: its screen at 125%, 60 Hz; no idle

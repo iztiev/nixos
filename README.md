@@ -128,11 +128,14 @@ the GitHub key, so any machine can commit and push this repo). Workstations add 
 Home Manager apps, Kitty as the terminal); gaia adds `homeServer` (headless, always on, Home
 Manager's shell side); the Hetzner servers add `minimal` (no Home Manager, dev tools or docs).
 rhea, thea and gaia add `developer` (the work Nexus for pip and npm, its Docker registry, nix-ld, nvtop).
+They also share `~/Documents` through one Seafile library on freya (`services.documents-sync`;
+`seaf-cli status` shows it; set up with `./scripts/seafile-token.sh` once).
 Each host's own parts are in `hosts/<name>/default.nix`.
 
 Secrets (`secrets/`, recipients in `.sops.yaml`): `common.yaml` every host (passwords, git email,
 GitHub key) · `workstation.yaml` rhea, thea (emails, SSH keys, VLESS, Wi-Fi) · `developer.yaml`
-rhea, thea, gaia (Nexus) · `hosts/<host>.yaml` one machine · `hostkeys/<host>.yaml` admin only
+rhea, thea, gaia (Nexus) · `documents.yaml` rhea, thea, gaia (Seafile account for the Documents
+sync) · `hosts/<host>.yaml` one machine · `hostkeys/<host>.yaml` admin only
 (host keys kept for reinstalls). Edit with the admin age key: `sops secrets/<file>.yaml`.
 
 ### Network

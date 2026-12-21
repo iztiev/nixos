@@ -29,9 +29,8 @@ devshells/              development shells per project: develop <name> (nix deve
 A NixOS module is switched on by an option it declares, e.g. `services.podman-custom.enable`
 in `modules/nixos/services/podman.nix`; hosts and roles set these.
 
-Containers are rootless Podman everywhere, and `docker` is Podman. A project that needs the real
-Docker gets it from its dev shell (`develop liquid-gen-apps`): the shell starts a rootless Docker
-daemon for the user, and only there does `docker` mean Docker; nothing of it is installed system-wide.
+Containers are rootless Podman everywhere, and `docker` is Podman; a project that needs the real
+Docker gets it from its dev shell ([Dev shells](#dev-shells)).
 
 ---
 
@@ -63,9 +62,8 @@ update
 # Rebuild another machine from here (built there, asks for its sudo password)
 ./scripts/rebuild.sh <host>
 
-# A project's development shell (devshells/<name>.nix); `develop` alone lists them
-develop dip-liquid-mx      # Python with native builds
-develop liquid-gen-apps    # real (rootless) Docker instead of Podman, Python + jinja2
+# A project's development shell (see Dev shells below); `develop` alone lists them
+develop <name>
 
 # Claude Code agents in tmux, kept running when you disconnect (e.g. on gaia)
 multiclaude
@@ -79,6 +77,28 @@ sudo nixos-rebuild switch --flake ~/nixos --rollback
 # List all generations
 sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 ```
+
+---
+
+## Dev shells
+
+Per-project toolchains in `devshells/<name>.nix`, entered with `develop <name>` (= `nix develop
+~/nixos#<name>`) from the project's folder; `develop` alone lists them. Start `claude` inside the
+shell, so its commands get the same tools. Available on x86 and ARM (rhea, thea, gaia).
+
+| Shell | For | What's in it |
+|---|---|---|
+| `dip-liquid-mx` | dip-liquid-mx (Python, SAML) | Python 3.14, uv, compilers' headers for pip builds (libxml2, libxslt, xmlsec, openssl, …), libraries manylinux wheels expect |
+| `liquid-gen-apps` | liquid-gen-apps (webDB, OpenProject, Nextcloud) | Python 3.14 with jinja2, uv/uvx, curl, openssl, and the real Docker with Compose instead of Podman |
+
+**Docker in `liquid-gen-apps`:** the project's configs rely on Docker's embedded DNS, which Podman
+doesn't have. Entering the shell starts the user's rootless Docker daemon as a transient user
+service; nothing of Docker is installed system-wide. Inside the shell `docker` is Docker and
+`DOCKER_HOST` its socket; outside, `docker` stays Podman. The daemon keeps running after the shell
+exits, until `systemctl --user stop docker-rootless` or logout; its images and containers are in
+`~/.local/share/docker`, apart from Podman's.
+
+New shell: add `devshells/<name>.nix` and a line for it in `devShells` in `flake.nix`.
 
 ---
 

@@ -77,13 +77,18 @@ transaction, no locks) to `/var/backup/seafile/databases.sql`, and restic upload
 Seafile's `conf` and `seahub-data` folders. A failed dump stops the backup instead of replacing the
 last good dump. The files themselves are in the S3 buckets, not in this backup.
 
-Restoring is by hand (on freya, as root), e.g. after a reinstall:
+**On a fresh install** (no Seafile config yet), `seafile-restore.service` puts the latest backup in
+place before Seafile's first start: the databases, Seafile's database user (the dump has only the
+databases), the config and seahub-data. Seafile then starts as it was; the files never left the
+buckets. The search index starts empty, and SeaSearch fills it again.
 
-```bash
-systemctl stop podman-seafile
-restic-backup restore latest --target /tmp/restore
-cp -a /tmp/restore/var/lib/seafile/data/seafile/{conf,seahub-data} /var/lib/seafile/data/seafile/
-podman exec -i seafile-db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"' \
-  < /tmp/restore/var/backup/seafile/databases.sql
-systemctl start podman-seafile
-```
+- No repository or no snapshot yet (the very first install): Seafile starts empty and sets itself up.
+- The box unreachable or the password wrong: the restore fails and Seafile doesn't start, rather
+  than start empty and have that backed up over the real data. Fix the cause and reboot.
+- Restoring an older state over a running server (on freya, as root):
+  ```bash
+  systemctl stop podman-seafile podman-seafile-db
+  rm -rf /var/lib/seafile/mysql/* /var/lib/seafile/data/seafile/conf
+  systemctl start podman-seafile-db seafile-restore   # takes `latest`; for another snapshot,
+  systemctl start podman-seafile                      # restore by hand with restic-backup
+  ```

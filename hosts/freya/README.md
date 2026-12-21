@@ -6,7 +6,7 @@ the rest of the fleet is described in the [main README](../../README.md).
 
 ```
 internet ──> xraya :443 xray ──> Caddy ──> private network ──> freya 10.0.0.3:8000 ──> Seafile
-                                                                  ├─ MariaDB, Redis (Podman)
+                                                                  ├─ MariaDB, Redis, SeaSearch (Podman)
                                                                   └─ files: S3 buckets (HEL1)
 ```
 
@@ -27,12 +27,17 @@ the private interface.
 | Files | Hetzner Object Storage, Helsinki: `iztiev-seafile-commit`, `iztiev-seafile-fs`, `iztiev-seafile-blocks` (private) |
 | Database | `/var/lib/seafile/mysql` (MariaDB container) |
 | Config, logs, avatars | `/var/lib/seafile/data` (`/shared` in the container) |
-| Secrets | `secrets/hosts/freya.yaml`: `domain`, `seafile-*` (DB passwords, JWT key, first admin login, S3 access key and secret key), `backup-ssh-key`, `restic-password` |
+| Search index | `/var/lib/seafile/seasearch` (SeaSearch container) |
+| Secrets | `secrets/hosts/freya.yaml`: `domain`, `seafile-*` (DB passwords, JWT key, first admin login, S3 access key and secret key), `seasearch-admin-password`, `backup-ssh-key`, `restic-password` |
 
-Full-text search is off (no Elasticsearch: 2 GB of RAM for one user); file names are still
-searchable. Seafile writes its own `seafevents.conf` on the first start; `seafile-search-off`
-(a path unit) switches indexing off there as soon as it appears and restarts Seafile once its
-setup is done, so a fresh install needs nothing by hand.
+**Search:** full-text, with SeaSearch (a light engine; Elasticsearch alone would want 2 GB of RAM)
+in its own container, the index in `/var/lib/seafile/seasearch`. File contents of text, Office and
+PDF files are indexed every 10 minutes. Seafile has no environment variables for this: its settings
+go into `seafevents.conf`, which Seafile writes itself on the first start. `seafile-search-config`
+(a path unit) sets them there as soon as the file appears and restarts Seafile once its setup is
+done, and they are checked again before every start, so nothing is done by hand. To rebuild the
+index: `sudo podman exec seafile /opt/seafile/seafile-server-latest/pro/pro.py search --clear`,
+then `... search --update`.
 
 The admin account is `seafile-admin-email` / `seafile-admin-password` from the secrets, used only
 when Seafile starts on an empty data folder; change the password in Seafile itself afterwards.
@@ -40,13 +45,13 @@ when Seafile starts on an empty data folder; change the password in Seafile itse
 ## Backups
 
 Nightly to the Storage Box as `u756726-sub2`: the three databases, the config and seahub-data, not
-the files (they are in S3). How and how to restore: [`docs/backups.md`](../../docs/backups.md#freya-seafile).
+the files (they are in S3). Restored automatically on a reinstall: [`docs/backups.md`](../../docs/backups.md#freya-seafile).
 
 ## Checking on it
 
 ```bash
-ssh freya sudo podman ps                                # seafile, seafile-db, seafile-redis
-ssh freya systemctl status podman-seafile podman-seafile-db podman-seafile-redis
+ssh freya sudo podman ps                                # seafile, -db, -redis, -seasearch
+ssh freya systemctl status podman-seafile podman-seafile-db podman-seafile-redis podman-seafile-seasearch
 ssh freya journalctl -u podman-seafile -n 50
 ssh xraya curl -sI http://10.0.0.3:8000                 # reachable from xraya (302 to login)
 ssh freya sudo systemctl start restic-backups-storagebox # back up now
@@ -67,6 +72,6 @@ sudo systemctl restart podman-seafile
 ./scripts/install.sh freya          # (re)install: Rescue or Ubuntu first, see docs/hetzner-servers.md
 ```
 
-A reinstall reuses freya's host key (`secrets/hostkeys/freya.yaml`). Seafile then starts empty:
-restore the database and config from the backup ([`docs/backups.md`](../../docs/backups.md#freya-seafile));
-the files are still in the buckets.
+A reinstall reuses freya's host key (`secrets/hostkeys/freya.yaml`) and restores Seafile by
+itself before its first start: databases, config and seahub-data from the latest backup, the files
+still in the buckets ([`docs/backups.md`](../../docs/backups.md#freya-seafile)).

@@ -5,37 +5,56 @@
 #
 #   internet ──> xraya :443 xray ──> Caddy ──> 10.0.0.x:8000 (here) ──> seafile
 #
-# Seafile Pro 13 (free without a license for up to three users), MariaDB and
-# Redis run as Podman containers (Seafile isn't packaged in nixpkgs). They
-# share the `seafile` network; only Seafile is published, on loopback.
-#   /var/lib/seafile/mysql    MariaDB
-#   /var/lib/seafile/data     Seafile's config and logs (/shared in the container)
-#   S3 buckets (s3 below)     the files themselves: commit, fs and block objects
-# Full-text search is off: no Elasticsearch (2 GB of RAM for one user); file
-# names are still searchable.
+# Seafile Pro 13 (free without a license for up to three users), MariaDB,
+# Redis and SeaSearch run as Podman containers (Seafile isn't packaged in
+# nixpkgs). They share the `seafile` network; only Seafile is published.
+#   /var/lib/seafile/mysql      MariaDB
+#   /var/lib/seafile/data       Seafile's config and logs (/shared in the container)
+#   /var/lib/seafile/seasearch  the search index (rebuilt by Seafile if lost)
+#   S3 buckets (s3 below)       the files themselves: commit, fs and block objects
+# Full-text search: SeaSearch, a light engine in place of Elasticsearch (which
+# alone wants 2 GB of RAM); contents of text, Office and PDF files.
 #
 # Secrets, in secrets/hosts/<host>.yaml: domain, acme-email,
 # seafile-jwt-private-key, seafile-db-password, seafile-db-root-password,
 # seafile-admin-email and seafile-admin-password (the last two are used only
 # when Seafile starts on an empty data folder), seafile-s3-key-id and
-# seafile-s3-secret (the S3 access key and secret key).
+# seafile-s3-secret (the S3 access key and secret key), seasearch-admin-password.
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.seafile-server;
   hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
   ph = config.sops.placeholder;
   podman = "${config.virtualisation.podman.package}/bin/podman";
-  units = map (n: "podman-${n}.service") [ "seafile-db" "seafile-redis" "seafile" ];
+  units = map (n: "podman-${n}.service") [ "seafile-db" "seafile-redis" "seafile-seasearch" "seafile" ];
+
+  # SeaSearch's admin, whose user:password (base64) is the token Seafile uses
+  seasearchUser = "seafile";
 
   # Seafile's own config file, written on its first start
   seafeventsConf = "/var/lib/seafile/data/seafile/conf/seafevents.conf";
-  # Indexing off in seafevents.conf. Exit 0: it was on and is now off;
-  # exit 1: nothing changed (already off, or no file yet).
-  searchOff = pkgs.writeShellScript "seafile-search-off" ''
+  # Search settings in seafevents.conf: Elasticsearch indexing off, SeaSearch
+  # on, with Office/PDF contents. Exit 0: something changed (Seafile needs a
+  # restart); exit 1: nothing changed (already so, or no file yet).
+  searchConfig = pkgs.writeShellScript "seafile-search-config" ''
     conf=${seafeventsConf}
     [ -f "$conf" ] || exit 1
-    [ "$(${pkgs.crudini}/bin/crudini --get "$conf" "INDEX FILES" enabled 2>/dev/null)" = false ] && exit 1
-    ${pkgs.crudini}/bin/crudini --set "$conf" "INDEX FILES" enabled false
+    password=$(cat ${config.sops.secrets.seasearch-admin-password.path})
+    token=$(printf '%s:%s' ${seasearchUser} "$password" | ${pkgs.coreutils}/bin/base64 -w0)
+    changed=1
+    set_value() {   # section key value
+      if [ "$(${pkgs.crudini}/bin/crudini --get "$conf" "$1" "$2" 2>/dev/null)" != "$3" ]; then
+        ${pkgs.crudini}/bin/crudini --set "$conf" "$1" "$2" "$3"
+        changed=0
+      fi
+    }
+    set_value "INDEX FILES" enabled false
+    set_value SEASEARCH enabled true
+    set_value SEASEARCH seasearch_url http://seasearch:4080
+    set_value SEASEARCH seasearch_token "$token"
+    set_value SEASEARCH interval 10m
+    set_value SEASEARCH index_office_pdf true
+    exit $changed
   '';
 in
 {
@@ -89,6 +108,7 @@ in
       "seafile-admin-password"
       "seafile-s3-key-id"
       "seafile-s3-secret"
+      "seasearch-admin-password"
     ] (_: { sopsFile = hostSecrets; });
 
     # Env files, read by podman (--env-file) and systemd: KEY=value, no quotes
@@ -113,6 +133,14 @@ in
         '';
         restartUnits = [ "podman-seafile.service" ];
       };
+      # Its first admin, created on its first start (empty index folder)
+      "seasearch.env" = {
+        content = ''
+          SS_FIRST_ADMIN_USER=${seasearchUser}
+          SS_FIRST_ADMIN_PASSWORD=${ph.seasearch-admin-password}
+        '';
+        restartUnits = [ "podman-seafile-seasearch.service" ];
+      };
     };
 
     # ── Containers ──
@@ -123,6 +151,7 @@ in
       "d /var/lib/seafile 0750 root root -"
       "d /var/lib/seafile/mysql 0750 root root -"
       "d /var/lib/seafile/data 0750 root root -"
+      "d /var/lib/seafile/seasearch 0750 root root -"
     ];
 
     # The containers' network; they find each other by name (db, redis)
@@ -175,9 +204,23 @@ in
         extraOptions = [ "--network-alias=redis" "--memory=64m" ];
       };
 
+      # Full-text search engine; index on local disk
+      seafile-seasearch = {
+        image = "docker.io/seafileltd/seasearch:1.0-latest";
+        volumes = [ "/var/lib/seafile/seasearch:/opt/seasearch/data" ];
+        networks = [ "seafile" ];
+        environment = {
+          SS_STORAGE_TYPE = "disk";
+          SS_LOG_TO_STDOUT = "true";   # into the journal
+          SS_LOG_LEVEL = "info";
+        };
+        environmentFiles = [ config.sops.templates."seasearch.env".path ];
+        extraOptions = [ "--network-alias=seasearch" "--memory=1g" ];
+      };
+
       seafile = {
         image = "docker.io/seafileltd/seafile-pro-mc:13.0-latest";
-        dependsOn = [ "seafile-db" "seafile-redis" ];
+        dependsOn = [ "seafile-db" "seafile-redis" "seafile-seasearch" ];
         ports = [ "${cfg.listenAddress}:8000:80" ];
         volumes = [ "/var/lib/seafile/data:/shared" ];
         networks = [ "seafile" ];
@@ -210,28 +253,26 @@ in
       };
     };
 
-    # ── No full-text search ──
-    # There's no search engine (Elasticsearch alone wants 2 GB of RAM), and
-    # with indexing on, seafevents would try one every 10 minutes and log
-    # errors. File names stay searchable.
-    #
-    # seafevents.conf is written by Seafile itself on its first start (an
+    # ── Search: SeaSearch ──
+    # Seafile has no environment variables for it: the settings go into
+    # seafevents.conf, which Seafile writes itself on its first start (an
     # existing config folder would make it skip its setup, so it can't be
-    # written beforehand). Before every start, and once it appears after the
-    # first start (seafile-search-off.path), indexing is switched off; in the
-    # latter case Seafile is restarted, once it has finished setting up.
-    systemd.services.podman-seafile.preStart = "${searchOff} || true";
+    # written beforehand). They are set before every start, and once the file
+    # appears after the first start (seafile-search-config.path); in that
+    # case Seafile is restarted, once it has finished setting up. Seafile then
+    # indexes every 10 minutes.
+    systemd.services.podman-seafile.preStart = "${searchConfig} || true";
 
-    systemd.paths.seafile-search-off = {
+    systemd.paths.seafile-search-config = {
       wantedBy = [ "multi-user.target" ];
       pathConfig.PathExists = seafeventsConf;
     };
-    systemd.services.seafile-search-off = {
-      description = "Switch off Seafile's full-text indexing (no search engine)";
+    systemd.services.seafile-search-config = {
+      description = "Point Seafile's search at SeaSearch";
       serviceConfig.Type = "oneshot";
       script = ''
-        # Already off: nothing to do (also on every later boot)
-        ${searchOff} || exit 0
+        # Already set: nothing to do (also on every later boot)
+        ${searchConfig} || exit 0
         # Changed: restart Seafile to apply, after its first-time setup
         # (it answers on port 8000 once it's done), at most 10 minutes
         for _ in $(seq 120); do
@@ -259,6 +300,81 @@ in
           'exec mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --databases ccnet_db seafile_db seahub_db' \
           > /var/backup/seafile/databases.sql.new
         mv /var/backup/seafile/databases.sql.new /var/backup/seafile/databases.sql
+      '';
+    };
+
+    # ── Restore on a fresh install ──
+    # No Seafile config yet (a new or reinstalled server): before Seafile's
+    # first start, put the latest backup in place: the databases, Seafile's
+    # database user (the dump has only the databases, and Seafile skips its
+    # own setup once its config exists), the config and seahub-data. The files
+    # are in S3 anyway. No repository or no snapshot yet (the very first
+    # install): Seafile starts empty and sets itself up. Any other failure
+    # (network, password) stops here and Seafile doesn't start, rather than
+    # start empty and get backed up over the real data. docs/backups.md.
+    systemd.services.seafile-restore = lib.mkIf cfg.backup {
+      description = "Restore Seafile from the backup (fresh install only)";
+      before = [ "podman-seafile.service" ];
+      requiredBy = [ "podman-seafile.service" ];
+      requires = [ "podman-seafile-db.service" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" "podman-seafile-db.service" ];
+      unitConfig.ConditionPathExists = "!/var/lib/seafile/data/seafile/conf";
+      path = [ config.services.backup-custom.restic pkgs.jq pkgs.coreutils pkgs.gnugrep ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        TimeoutStartSec = "15min";
+      };
+      script = ''
+        # The network may still be coming up: retry for about 2 minutes
+        for _ in $(seq 12); do
+          rc=0
+          snapshots=$(restic-backup snapshots --json --path /var/backup/seafile) || rc=$?
+          case $rc in
+            0) break ;;
+            10) echo "No backup repository yet: Seafile starts empty"; exit 0 ;;
+          esac
+          sleep 10
+        done
+        [ "$rc" -eq 0 ] || { echo "Backup repository not readable (restic exit $rc)" >&2; exit 1; }
+        if [ "$(jq 'length' <<<"$snapshots")" -eq 0 ]; then
+          echo "No backup of Seafile yet: Seafile starts empty"
+          exit 0
+        fi
+
+        # Seafile's database password goes into SQL below, unescaped
+        pw=$(cat ${config.sops.secrets.seafile-db-password.path})
+        if grep -q '[\\'"'"']' <<<"$pw"; then
+          echo "seafile-db-password contains ' or \\: not supported here" >&2
+          exit 1
+        fi
+
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        restic-backup restore latest --path /var/backup/seafile --target "$tmp"
+
+        mariadb() {
+          ${podman} exec -i seafile-db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"'
+        }
+        # The databases, then Seafile's own user with its password from sops
+        mariadb < "$tmp/var/backup/seafile/databases.sql"
+        mariadb <<SQL
+        CREATE USER IF NOT EXISTS 'seafile'@'%' IDENTIFIED BY '$pw';
+        ALTER USER 'seafile'@'%' IDENTIFIED BY '$pw';
+        GRANT ALL PRIVILEGES ON ccnet_db.* TO 'seafile'@'%';
+        GRANT ALL PRIVILEGES ON seafile_db.* TO 'seafile'@'%';
+        GRANT ALL PRIVILEGES ON seahub_db.* TO 'seafile'@'%';
+        FLUSH PRIVILEGES;
+        SQL
+
+        # Config and seahub-data, last: the config's presence marks it done
+        install -d -m 0755 /var/lib/seafile/data/seafile
+        if [ -d "$tmp/var/lib/seafile/data/seafile/seahub-data" ]; then
+          cp -a "$tmp/var/lib/seafile/data/seafile/seahub-data" /var/lib/seafile/data/seafile/
+        fi
+        cp -a "$tmp/var/lib/seafile/data/seafile/conf" /var/lib/seafile/data/seafile/
+        echo "Restored Seafile from snapshot $(jq -r 'max_by(.time).short_id' <<<"$snapshots")"
       '';
     };
 

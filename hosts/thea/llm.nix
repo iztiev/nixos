@@ -3,6 +3,11 @@
 # GPU, reached over the tailnet by agents on other machines (pi on rhea and
 # gaia: modules/home-manager/ai/pi.nix).
 #
+# Its chat page in a browser: http://thea:8080 (or http://100.64.0.5:8080).
+# Not http://thea.ts.iztiev.dev:8080: browsers force HTTPS on every .dev
+# name (HSTS preload), and llama-server speaks plain HTTP. API clients like
+# pi aren't affected.
+#
 # llama-server runs as a router: it lists every model and loads the one a
 # request names, unloading the previous one (one at a time: two big models
 # don't fit). Switching takes 5-20 s. Models:

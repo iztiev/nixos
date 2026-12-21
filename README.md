@@ -20,7 +20,8 @@ modules/home-manager/   shared Home Manager modules
 home-manager/home.nix   the iztiev user
 secrets/, .sops.yaml    sops secrets and who can decrypt them
 install.sh              install a workstation or gaia from a live system
-scripts/                rebuild.sh (rebuild any machine from here), install.sh (install a
+scripts/                rebuild.sh (rebuild any machine from here), reboot.sh (reboot one,
+                        also into a specialisation), install.sh (install a
                         Hetzner server), xraya.sh (xraya's proxy clients), anthea.sh (the mesh VPN)
 docs/                   guides that aren't about one machine
 devshells/              development shells per project: develop <name> (nix develop ~/nixos#<name>)
@@ -61,6 +62,10 @@ update
 
 # Rebuild another machine from here (built there, asks for its sudo password)
 ./scripts/rebuild.sh <host>
+
+# Reboot another machine from here, also into one of its boot entries (e.g. thea's
+# llm model server); waits until it's back and shows what it runs
+./scripts/reboot.sh <host> [main | <specialisation>]
 
 # A project's development shell (see Dev shells below); `develop` alone lists them
 develop <name>

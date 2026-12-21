@@ -8,7 +8,7 @@ the server builds its own system). They keep no copy of this repo and allow no r
 1. **Hetzner Console:** create the server (Helsinki, x86 Cloud type) with the **`id_hetzner`** SSH
    key and any image (Ubuntu). Attach it to the private network. Note its IPv4 and IPv6 address.
 2. **SSH config** (`modules/home-manager/ssh/files/config`): add the host by name, next to xraya,
-   and add it to the `Host rhea thea gaia xraya anthea *.ts.iztiev.dev` line so iztiev's keys are
+   and add it to the `Host rhea thea gaia xraya anthea freya *.ts.iztiev.dev` line so iztiev's keys are
    used:
    ```
    Host <name>

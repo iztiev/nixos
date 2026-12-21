@@ -64,7 +64,7 @@
   # goes to freya over the private network
   services.web-front = {
     enable = true;
-    seafileUpstream = "@FREYA_PRIVATE_IP@:8000";
+    seafileUpstream = "10.0.0.3:8000";
   };
 
   # ── Public web front ──

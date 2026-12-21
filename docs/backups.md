@@ -7,6 +7,7 @@ away from the Helsinki servers: `u756726.your-storagebox.de`, SFTP on port 23. T
 | Host | Sub-account | Base directory | What |
 |---|---|---|---|
 | anthea | `u756726-sub1` | `anthea` | Headscale's database, restored automatically on reinstall |
+| freya | `u756726-sub2` | `freya` | Seafile's databases, config and seahub-data (the files are in S3, not here) |
 
 ## How it's protected
 
@@ -25,6 +26,8 @@ The main account (Hetzner Console, the `id_hetzner` key) is only for administrat
 
 1. **Hetzner Console:** Storage Box → Sub-accounts → create one with base directory `<host>` and
    SSH support on. Note its username and password (password manager; needed once, below).
+   *External reachability* on for now (step 3 runs from a workstation), off after step 3: Hetzner
+   servers reach the box either way, nothing else does.
 2. **Its key and restic password**, generated straight into its sops file (from `~/nixos`):
    ```bash
    T=$(mktemp -d); ssh-keygen -q -t ed25519 -N "" -C "backup@<host>" -f "$T/key"
@@ -66,3 +69,21 @@ puts the latest copy in place before Headscale starts, so every machine stays re
 - Restoring over a running server (e.g. an older state): `sudo systemctl stop headscale`,
   `sudo rm /var/lib/headscale/db.sqlite*`, `sudo systemctl restart headscale-restore`,
   `sudo systemctl start headscale`.
+
+## freya: Seafile
+
+Each night `mariadb-dump` writes all three databases (`ccnet_db`, `seafile_db`, `seahub_db`, one
+transaction, no locks) to `/var/backup/seafile/databases.sql`, and restic uploads it with
+Seafile's `conf` and `seahub-data` folders. A failed dump stops the backup instead of replacing the
+last good dump. The files themselves are in the S3 buckets, not in this backup.
+
+Restoring is by hand (on freya, as root), e.g. after a reinstall:
+
+```bash
+systemctl stop podman-seafile
+restic-backup restore latest --target /tmp/restore
+cp -a /tmp/restore/var/lib/seafile/data/seafile/{conf,seahub-data} /var/lib/seafile/data/seafile/
+podman exec -i seafile-db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"' \
+  < /tmp/restore/var/backup/seafile/databases.sql
+systemctl start podman-seafile
+```

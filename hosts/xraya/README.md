@@ -1,7 +1,8 @@
 # xraya — xray VLESS/REALITY server
 
 Hetzner Cloud x86 server. It runs the proxy that rhea, thea and the phone
-connect through, with Seafile as the website it hides behind. It took over the
+connect through, with the Seafile site (served by freya) as the website it
+hides behind. It took over the
 proxy from the earlier anthea (now a new server running Headscale) with the
 same identity (REALITY key, client UUIDs, domain), so clients didn't change.
 
@@ -19,10 +20,8 @@ rhea or thea** (the same on both, x86 or ARM), unless it says "on xraya".
                        └─ everything else, with a PROXY header ──> 127.0.0.1:8443
                                                                      Caddy (TLS)
                                                                        │
-                                                              127.0.0.1:8000
-                                                              Seafile (Podman)
-                                                              ├─ MariaDB
-                                                              └─ Redis
+                                                       private network, 10.0.0.3:8000
+                                                              freya: Seafile (Podman)
                :80   Caddy: Let's Encrypt HTTP-01, redirect to https
 ```
 
@@ -33,12 +32,12 @@ looks like an ordinary website.
 | Part | Runs as | Defined in |
 |---|---|---|
 | xray | NixOS service `xray`, throwaway user (DynamicUser), may bind 443 | `modules/nixos/services/xray-server.nix` |
-| Caddy | NixOS service `caddy`, user `caddy` | `modules/nixos/services/seafile-server.nix` |
-| Seafile, MariaDB, Redis | Podman containers (root), services `podman-seafile*` | `modules/nixos/services/seafile-server.nix` |
+| Caddy | NixOS service `caddy`, user `caddy` | `modules/nixos/services/web-front.nix` |
+| Seafile | on freya ([`hosts/freya/README.md`](../freya/README.md)) | `modules/nixos/services/seafile-server.nix` |
 
 Location: Helsinki (hel1), with an IPv4 and an IPv6 address and one in the
-Hetzner private network. Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6, and UDP 41641 for the
-mesh VPN: xraya is `xraya.ts.iztiev.dev` there, a `tag:server` ([`docs/mesh-vpn.md`](../../docs/mesh-vpn.md)). Data: `/var/lib/seafile/{mysql,data}`, Caddy's
+Hetzner private network (10.0.0.4). Open ports: 22 (SSH), 80, 443, on IPv4 and IPv6, and UDP 41641 for the
+mesh VPN: xraya is `xraya.ts.iztiev.dev` there, a `tag:server` ([`docs/mesh-vpn.md`](../../docs/mesh-vpn.md)). Data: only Caddy's
 certificates in `/var/lib/caddy`.
 
 The system is minimal (`roles.minimal`): no Home Manager, development tools,
@@ -56,11 +55,12 @@ Currently:
 
 | Site | What |
 |---|---|
-| `domain` (secret) | Seafile, the REALITY cover site |
+| `domain` (secret) | Seafile on freya (10.0.0.3:8000), the REALITY cover site |
 | `iztiev.dev` | `/nixos/install.sh` → install.sh on GitHub, `/nixos` → this repo, else 404 |
 
-Planned: services on other servers in the same Hetzner private network,
-proxied by Caddy over their private addresses, which stay off the internet: **freya** (Seafile, then moved off xraya). (anthea, Headscale, has its own public IP instead.)
+Services on other servers are proxied over the Hetzner private network, so
+those servers serve nothing on the internet themselves: Seafile on freya
+(`services.web-front.seafileUpstream`). anthea, Headscale, has its own public IP instead.
 
 ## Files
 
@@ -85,7 +85,6 @@ Secrets in `secrets/hosts/xraya.yaml`:
 | `acme-email` | Let's Encrypt account email |
 | `xray-reality-private-key`, `xray-reality-public-key` | the server's x25519 pair (public half goes into share links) |
 | `xray-client-<name>-id`, `xray-client-<name>-short-id` | one pair per client |
-| `seafile-*` | DB passwords, JWT key, first admin login |
 
 Look at or edit them with `sops secrets/hosts/xraya.yaml` (needs the admin key
 in `~/.config/sops/age/keys.txt`).
@@ -157,17 +156,13 @@ then reboot).
 All read-only, as iztiev:
 
 ```bash
-ssh xraya systemctl status xray caddy podman-seafile podman-seafile-db podman-seafile-redis
+ssh xraya systemctl status xray caddy
 ssh xraya systemctl --failed
 ssh xraya journalctl -u xray -n 50          # proxy
 ssh xraya journalctl -u caddy -n 50         # certificates, site
-ssh xraya journalctl -u podman-seafile -n 50
-ssh xraya curl -sI http://127.0.0.1:8000    # Seafile answers (302 to login)
+ssh xraya curl -sI http://10.0.0.3:8000     # Seafile on freya answers (302 to login)
 ssh xraya tailscale status                  # in the mesh VPN
 ```
-
-Containers belong to root: `podman ps` as iztiev shows nothing, use
-`sudo podman ps` (on xraya).
 
 Through the proxy, from rhea or thea:
 
@@ -175,31 +170,12 @@ Through the proxy, from rhea or thea:
 curl -x socks5h://127.0.0.1:10808 https://ifconfig.me   # prints xraya's IP
 ```
 
-Restart something (on xraya): `sudo systemctl restart xray` (or `caddy`,
-`podman-seafile`).
+Restart something (on xraya): `sudo systemctl restart xray` (or `caddy`).
 
 ## Seafile
 
-Seafile **Pro** 13, free without a license for up to three users
-(`modules/nixos/services/seafile-server.nix`). The files are in Hetzner Object
-Storage, Helsinki, in three private buckets: `iztiev-seafile-commit`,
-`iztiev-seafile-fs` and `iztiev-seafile-blocks`, set in `hosts/xraya/default.nix`. The
-S3 key is `seafile-s3-key-id` (access key) and `seafile-s3-secret` (secret
-key) in `secrets/hosts/xraya.yaml`. On xraya itself are only the database
-(`/var/lib/seafile/mysql`) and Seafile's config and logs (`/var/lib/seafile/data`).
-Full-text search is off (no Elasticsearch); file names are still searchable.
-
-The admin account is `seafile-admin-email` / `seafile-admin-password` from
-the secrets; they are only used when Seafile starts on an empty data folder.
-Changing the password later happens in Seafile itself, not in sops.
-
-Container images are pulled at first start, by tag (`mariadb:10.11`,
-`redis:7-alpine`, `seafile-pro-mc:13.0-latest`). To update them (on xraya):
-
-```bash
-sudo podman pull docker.io/seafileltd/seafile-pro-mc:13.0-latest
-sudo systemctl restart podman-seafile
-```
+Seafile runs on freya: [`hosts/freya/README.md`](../freya/README.md). xraya
+only forwards its site there.
 
 ---
 
@@ -225,9 +201,6 @@ Hetzner's own systems. So:
    **First install, or `--new-host-key`:** a new key is made and stored,
    `.sops.yaml` gets its recipient and the secrets are re-encrypted. Commit
    and push what it lists, then `rebuild` rhea and thea.
-
-Seafile starts empty; to keep its files, copy `/var/lib/seafile` off first
-and back afterwards (with containers stopped, `rsync -a --numeric-ids`).
 
 ## Moving to another IP
 

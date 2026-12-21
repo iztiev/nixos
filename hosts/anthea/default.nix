@@ -44,7 +44,7 @@
     gateway = [ "fe80::1" ];
     linkConfig.RequiredForOnline = "routable";
   };
-  # Hetzner private network 10.0.0.0/16, by DHCP, if attached. Headscale
+  # Hetzner private network 10.0.0.0/16 (anthea: 10.0.0.2), by DHCP. Headscale
   # doesn't use it.
   systemd.network.networks."20-private" = {
     matchConfig.Name = "enp7s0";

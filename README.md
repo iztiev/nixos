@@ -5,7 +5,7 @@ nixos-unstable with flakes, disko, sops-nix and Home Manager. Each machine is `h
 and shared modules stay off until a host or its role turns them on.
 
 **Machines:** rhea (desktop) · thea (ARM laptop) · gaia (home container server) · xraya (web front,
-Hetzner) · anthea (mesh VPN server, Hetzner), linked by a mesh VPN. See
+Hetzner) · anthea (mesh VPN server, Hetzner) · freya (Seafile, Hetzner), linked by a mesh VPN. See
 [Infrastructure](#infrastructure).
 
 ---
@@ -41,6 +41,7 @@ in `modules/nixos/services/podman.nix`; hosts and roles set these.
 | [`hosts/gaia/README.md`](hosts/gaia/README.md) | gaia: reaching it, multiclaude, updating, T2 hardware notes |
 | [`hosts/xraya/README.md`](hosts/xraya/README.md) | xraya: websites, deploys, reinstalling |
 | [`hosts/anthea/README.md`](hosts/anthea/README.md) | anthea: Headscale, deploys, reinstalling |
+| [`hosts/freya/README.md`](hosts/freya/README.md) | freya: Seafile, buckets, backups, reinstalling |
 | [`docs/mesh-vpn.md`](docs/mesh-vpn.md) | the mesh VPN: names, access, adding and reinstalling machines |
 | [`docs/backups.md`](docs/backups.md) | restic backups to the Storage Box, adding a host |
 
@@ -85,9 +86,9 @@ sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
 | **rhea** | AMD + NVIDIA RTX 4080 Super desktop | home | main workstation: COSMIC, Podman with GPU, Steam, Secure Boot | installed |
 | **thea** | ASUS Zenbook A16, Snapdragon X2 (aarch64) | home / roaming | laptop workstation: COSMIC, Podman | installed |
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless home server: Podman, Claude Code agents (`multiclaude`) | installed |
-| **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy), Seafile for now | installed |
+| **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy behind xray) | installed |
 | **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN), backed up nightly | installed |
-| **freya** | Hetzner Cloud | Helsinki, private network | Seafile, files in a HEL1 Object Storage bucket | planned |
+| **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro, files in HEL1 Object Storage, backed up nightly | prepared |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale, git identity and
 the GitHub key, so any machine can commit and push this repo). Workstations add `desktop` (GUI,
@@ -116,31 +117,29 @@ flowchart TB
     subgraph hetzner["Hetzner, Helsinki"]
         subgraph xraya["xraya: the public web front"]
             caddy["Caddy<br/>HTTP/HTTPS, IPv4 + IPv6"]
-            seafile_now["Seafile (for now)<br/>Podman"]
             redirects["iztiev.dev<br/>redirects to GitHub"]
         end
         anthea["anthea<br/>Headscale, own public IP"]
         subgraph private["private network"]
-            freya["freya (planned)<br/>Seafile"]
+            freya["freya<br/>Seafile Pro (Podman)"]
         end
-        bucket[("HEL1 Object Storage<br/>bucket (planned)")]
+        bucket[("HEL1 Object Storage<br/>3 buckets: Seafile's files")]
     end
 
     storagebox[("Storage Box, Falkenstein<br/>restic backups")]
 
     internet -- "HTTPS" --> caddy
     home -- "deploys over SSH" --> hetzner
-    caddy -- "Seafile domain" --> seafile_now
     caddy -- "iztiev.dev" --> redirects
     home <-- "mesh VPN (ts.iztiev.dev)" --> xraya
     home -- "mesh: login, relay (HTTPS 443, STUN 3478)" --> anthea
-    caddy -. "private IP" .-> freya
-    freya -.-> bucket
+    caddy -- "Seafile domain, private IP" --> freya
+    freya --> bucket
     anthea -- "restic" --> storagebox
-    freya -. "restic" .-> storagebox
+    freya -- "restic" --> storagebox
 ```
 
-Dashed lines are planned. The machines log into each other by name (`ssh gaia`, `ssh xraya`), each
+The machines log into each other by name (`ssh gaia`, `ssh xraya`), each
 with its own key (`keys/users/`), and host keys are pinned (`keys/hosts/`). From anywhere, the mesh
 VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia and xraya are in it
 ([`docs/mesh-vpn.md`](docs/mesh-vpn.md)).
@@ -161,6 +160,6 @@ builds and activates it. Every build records its commit: `nixos-version --config
 
 ### Planned
 
-- **freya:** Seafile off xraya, files in a HEL1 bucket once Hetzner takes new buckets there again.
-- **Backups:** freya to the same Storage Box (anthea already backs up there, see
-  [`docs/backups.md`](docs/backups.md)); later a second copy off Hetzner.
+- **freya:** install it (`./scripts/install.sh freya`, [`hosts/freya/README.md`](hosts/freya/README.md)).
+- **Backups:** a second copy off Hetzner; maybe a copy of Seafile's buckets on the Storage Box
+  ([`docs/backups.md`](docs/backups.md)).

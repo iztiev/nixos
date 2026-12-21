@@ -135,5 +135,11 @@
       };
     in {
       nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" "anthea" ] mkHost;
+
+      # Development shells: nix develop ~/nixos#<name> (devshells/)
+      devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
+        let pkgs = nixpkgs.legacyPackages.${system}; in {
+          python = import ./devshells/python.nix { inherit pkgs; };
+        });
     };
 }

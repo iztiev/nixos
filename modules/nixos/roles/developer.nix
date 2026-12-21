@@ -24,6 +24,11 @@ in
     mkEnableOption "the developer role (work Nexus: pip, npm, Docker registry)";
 
   config = mkIf config.roles.developer.enable {
+    # Prebuilt Linux programs (downloaded tools, binaries in npm/pip packages)
+    # run as on other distributions. Python with native builds: the dev shell
+    # devshells/python.nix (nix develop ~/nixos#python).
+    programs.nix-ld.enable = true;
+
     sops.secrets = {
       nexus-login = secret;
       nexus-password = secret;

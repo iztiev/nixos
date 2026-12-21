@@ -94,9 +94,11 @@ shell, so its commands get the same tools. Available on x86 and ARM (rhea, thea,
 **Docker in `liquid-gen-apps`:** the project's configs rely on Docker's embedded DNS, which Podman
 doesn't have. Entering the shell starts the user's rootless Docker daemon as a transient user
 service; nothing of Docker is installed system-wide. Inside the shell `docker` is Docker and
-`DOCKER_HOST` its socket; outside, `docker` stays Podman. The daemon keeps running after the shell
-exits, until `systemctl --user stop docker-rootless` or logout; its images and containers are in
-`~/.local/share/docker`, apart from Podman's.
+`DOCKER_HOST` its socket; outside, `docker` stays Podman. There is one daemon per user, shared by
+every shell and agent using Docker; it keeps running after the shell exits, until
+`systemctl --user stop docker-rootless`, logout, or on gaia (lingering) a reboot. Stopping it ends
+every running container, also other sessions' (an acceptance run once): check `docker ps` first.
+Its images and containers are in `~/.local/share/docker`, apart from Podman's.
 
 New shell: add `devshells/<name>.nix` and a line for it in `devShells` in `flake.nix`.
 

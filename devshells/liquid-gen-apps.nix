@@ -9,9 +9,12 @@
 # Docker comes only with this shell, nothing is installed system-wide:
 # entering it starts this user's rootless Docker daemon as a transient user
 # service (docker-rootless), with what rootless Podman already needs from the
-# system (newuidmap, subordinate UIDs). It keeps running after the shell
-# exits, until `systemctl --user stop docker-rootless` or logout. Images and
-# containers are in ~/.local/share/docker, apart from Podman's.
+# system (newuidmap, subordinate UIDs). There is one daemon per user, shared
+# by every shell and agent using Docker: it keeps running after the shell
+# exits, until `systemctl --user stop docker-rootless`, logout or (with
+# lingering, as on gaia) a reboot. Stopping it ends everyone's containers:
+# check `docker ps` first. Images and containers are in ~/.local/share/docker,
+# apart from Podman's.
 #
 # Elsewhere `docker` is Podman (services.podman-custom); in here it's Docker,
 # and DOCKER_HOST points at Docker's socket. Start claude in here too, so its
@@ -35,7 +38,7 @@ pkgs.mkShell {
   shellHook = ''
     export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
     if ! systemctl --user is-active --quiet docker-rootless.service; then
-      echo "Starting rootless Docker (systemctl --user stop docker-rootless to stop it)..."
+      echo "Starting rootless Docker (shared by all your shells; stop: systemctl --user stop docker-rootless)..."
       # Type=notify: returns once the daemon is ready
       systemd-run --user --quiet --collect --unit=docker-rootless \
         -p Type=notify -p NotifyAccess=all -p Delegate=yes -p KillMode=mixed \

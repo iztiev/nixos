@@ -165,9 +165,11 @@ in
           exit 1
         fi
 
-        # The boot entry of that system (root-only: /boot is 0700). Entries
-        # name the system by its init path.
-        entry=$(sudo grep -lF "$target/init" /boot/loader/entries/*.conf | head -1 || true)
+        # The boot entry of that system. Entries name the system by its init
+        # path. /boot is root-only (0700), so grep searches the folder itself
+        # as root: a *.conf glob would be expanded by this user's shell, which
+        # can't list it.
+        entry=$(sudo grep -rlF --include='*.conf' "$target/init" /boot/loader/entries | head -1 || true)
         if [ -z "$entry" ]; then
           echo "reboot: no boot entry for $want ($target); run rebuild first?" >&2
           exit 1

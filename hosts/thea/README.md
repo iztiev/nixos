@@ -105,3 +105,21 @@ tailscale status                     # in the mesh VPN with rhea and xraya (docs
   admin key: put thea's `ssh-to-age` recipient in `.sops.yaml`, `sops updatekeys` the files, commit,
   then rebuild thea from an older generation, or reinstall.
 - **The NixOS boot loader doesn't start at all:** Secure Boot is still on in the firmware.
+
+## The llm entry (model server)
+
+thea has a second boot entry, "llm": no desktop, and llama-server on the GPU serving Inkling 2 Mini
+to the tailnet (setup and measurements: [`llm.nix`](llm.nix), models:
+[`llm-models.nix`](llm-models.nix)). pi on rhea and gaia uses it (`/model` → "Inkling 2 Mini
+(thea)"); in a browser: http://thea:8080 (not the `.dev` name: browsers force HTTPS on it).
+
+```bash
+reboot llm                         # on thea: into the llm entry, once
+reboot main                        # back to the desktop
+./scripts/reboot.sh thea llm       # the same from another machine; waits until thea is back
+rebuild llm                        # rebuild while in it (plain `rebuild` switches to the desktop)
+./scripts/rebuild.sh thea switch --specialisation llm   # the same from another machine
+```
+
+`reboot` boots the entry once; the boot menu default stays the desktop. The GPU's usage shows as
+0% in nvtop even while it works; its memory use is the reliable sign.

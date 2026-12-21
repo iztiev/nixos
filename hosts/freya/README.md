@@ -32,9 +32,10 @@ the private interface.
 Full-text search is off (no Elasticsearch: 2 GB of RAM for one user); file names are still
 searchable. Seafile writes its own `seafevents.conf` on the first start; `seafile-search-off`
 (a path unit) switches indexing off there as soon as it appears and restarts Seafile once its
-setup is done, so a fresh install needs nothing by hand. The admin account is `seafile-admin-email` / `seafile-admin-password` from the
-secrets, used only when Seafile starts on an empty data folder; change the password in Seafile
-itself afterwards.
+setup is done, so a fresh install needs nothing by hand.
+
+The admin account is `seafile-admin-email` / `seafile-admin-password` from the secrets, used only
+when Seafile starts on an empty data folder; change the password in Seafile itself afterwards.
 
 ## Backups
 

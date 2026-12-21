@@ -71,15 +71,15 @@
     policy = {
       tagOwners."tag:server" = [ "iztiev@" ];
       hosts.thea = "100.64.0.5/32";
+      hosts.gaia = "100.64.0.7/32";
       acls = [
         # iztiev's own machines reach everything
         { action = "accept"; src = [ "iztiev@" ]; dst = [ "*:*" ]; }
         # servers reach each other, not the workstations
         { action = "accept"; src = [ "tag:server" ]; dst = [ "tag:server:*" ]; }
         # ...except thea's model server (hosts/thea/llm.nix), for agents on
-        # gaia. All servers for now: gaia has no tailnet IP until it joins;
-        # then narrow src to it (hosts.gaia).
-        { action = "accept"; src = [ "tag:server" ]; dst = [ "thea:8080" ]; }
+        # gaia (pi: hosts/gaia/home/pi.nix)
+        { action = "accept"; src = [ "gaia" ]; dst = [ "thea:8080" ]; }
       ];
     };
   };

@@ -86,6 +86,14 @@
     "http://iztiev.dev".extraConfig = ''
       redir https://iztiev.dev{uri} permanent
     '';
+
+    # Kavita on hestia (hosts/hestia), over the private network
+    "books.iztiev.dev".extraConfig = ''
+      reverse_proxy 10.0.0.5:5000
+    '';
+    "http://books.iztiev.dev".extraConfig = ''
+      redir https://books.iztiev.dev{uri} permanent
+    '';
   };
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): xraya.ts.iztiev.dev ──

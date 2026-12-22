@@ -12,12 +12,16 @@
 #                            it if missing); retries every minute until the
 #                            server answers
 #
-# Logins: Kavita's own accounts. Whoever opens a fresh Kavita first creates
-# the admin, so it isn't published until that is done (hosts/hestia/README.md).
+# Logins: Kavita's own accounts, by username. A fresh Kavita lets whoever
+# comes first register the admin, so kavita-admin does that at once, from the
+# secrets (Kavita refuses any registration once a user exists). Until the
+# password is set, the site must not be published.
 #
 # Secrets: secrets/hosts/<host>.yaml: kavita-token-key (signs logins,
-# `head -c 64 /dev/urandom | base64 -w0`); secrets/seafile-sync.yaml: the
-# Seafile account (url, user, token), as for services.seafile-sync.
+# `head -c 64 /dev/urandom | base64 -w0`), kavita-admin-password (the admin's
+# password; "none" = not set yet); secrets/seafile-sync.yaml: the Seafile
+# account (url, user, token), as for services.seafile-sync, whose email is
+# also the admin's.
 #
 # With `backup = true` its database (accounts, reading progress, the library
 # setup) is backed up nightly and put back on a fresh install; the books are
@@ -59,6 +63,12 @@ in
       description = "The Seafile library with the books; Kavita sees it as ${booksRoot}/<library>.";
     };
 
+    adminUser = lib.mkOption {
+      type = lib.types.str;
+      example = "iztiev";
+      description = "The admin's username, registered on a fresh Kavita (its password: kavita-admin-password).";
+    };
+
     backup = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -69,6 +79,7 @@ in
   config = lib.mkIf cfg.enable {
     sops.secrets = {
       kavita-token-key.sopsFile = hostSecrets;
+      kavita-admin-password = { sopsFile = hostSecrets; owner = user; mode = "0400"; };
       seafile-url = seafileSecret;
       seafile-user = seafileSecret;
       seafile-token = seafileSecret;
@@ -85,6 +96,46 @@ in
       after = [ "network-online.target" ];
     };
     networking.firewall.interfaces.${cfg.privateInterface}.allowedTCPPorts = [ 5000 ];
+
+    # The admin, while Kavita has no user yet: registered from the secrets.
+    # Once one exists Kavita answers "Not allowed", which is fine. Retries
+    # every minute while the password isn't set.
+    systemd.services.kavita-admin = {
+      description = "Register Kavita's admin (fresh install only)";
+      wantedBy = [ "multi-user.target" ];
+      requires = [ "kavita.service" ];
+      after = [ "kavita.service" ];
+      unitConfig.StartLimitIntervalSec = 0;
+      path = [ pkgs.curl pkgs.jq pkgs.coreutils ];
+      serviceConfig = {
+        User = user;
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "on-failure";
+        RestartSec = 60;
+      };
+      script = ''
+        api=http://${cfg.listenAddress}:${toString config.services.kavita.settings.Port}/api
+        for _ in $(seq 60); do curl -sf "$api/health" >/dev/null && break; sleep 2; done
+
+        password=$(cat ${s.kavita-admin-password.path})
+        if [ "$password" = none ]; then
+          echo "No admin password yet (kavita-admin-password): waiting" >&2
+          exit 1
+        fi
+        body=$(jq -n --arg u ${lib.escapeShellArg cfg.adminUser} --arg e "$(cat ${s.seafile-user.path})" \
+          --arg p "$password" '{username: $u, email: $e, password: $p}')
+        out=$(mktemp); trap 'rm -f "$out"' EXIT
+        code=$(curl -s -o "$out" -w '%{http_code}' -H 'Content-Type: application/json' \
+          --data-binary @- "$api/account/register" <<<"$body")
+        case "$code" in
+          200) echo "Registered the admin ${cfg.adminUser}" ;;
+          400) if grep -q 'Not allowed' "$out"; then echo "Kavita has its users already"
+               else echo "Registration refused: $(head -c 300 "$out")" >&2; exit 1; fi ;;
+          *) echo "Kavita answered $code" >&2; exit 1 ;;
+        esac
+      '';
+    };
 
     # ── The books: the Seafile library, synced into a folder ──
     environment.systemPackages = [ client.seafile ];   # sudo -u kavita seaf-cli status -c ${booksRoot}/ccnet

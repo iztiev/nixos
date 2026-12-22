@@ -11,11 +11,15 @@ and installing a Hetzner server is in [`docs/hetzner-servers.md`](../../docs/het
   doesn't exist). The Seafile client on hestia keeps it in `/var/lib/kavita-books/Books`, and Kavita
   reads that folder. In Kavita, add a library with that folder once; new books show up at its next
   scan (Kavita scans daily, or *Scan* in the library's menu).
-- **Logins:** Kavita's own accounts. **A fresh Kavita lets whoever opens it first create the admin**,
-  so the site is published only after that, from a workstation through an SSH tunnel:
+- **Logins:** Kavita's own accounts, by **username**: the admin is `iztiev`, with the password
+  `kavita-admin-password` from `secrets/hosts/hestia.yaml` (email: the Seafile account's). A fresh
+  Kavita lets whoever comes first register the admin, so the `kavita-admin` service registers it at
+  once from the secrets. **Set the password before xraya publishes the site** (`books.iztiev.dev`):
   ```bash
-  ssh -L 5000:10.0.0.5:5000 hestia     # then open http://localhost:5000 and register the admin
+  sops secrets/hosts/hestia.yaml          # kavita-admin-password: <the password>, at least 6 characters
   ```
+  It is only used to create the admin; change it later in Kavita's settings (the secret then just
+  goes stale). Other users: invite them from Kavita's *Users* settings.
 - **State:** `/var/lib/kavita` (database, covers). With `backup = true` the database is backed up
   nightly and put back by itself on a reinstall ([`docs/backups.md`](../../docs/backups.md)).
 

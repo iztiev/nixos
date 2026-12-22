@@ -11,7 +11,6 @@
 #   ./scripts/rebuild.sh hestia
 { ... }:
 let
-  # TODO(hestia): check against the Cloud Console once the server exists
   privateIp = "10.0.0.5";   # Hetzner private network, as set in the Cloud Console
 in
 {
@@ -38,16 +37,16 @@ in
   #   curl -s http://169.254.169.254/hetzner/v1/metadata/network-config
   networking.useDHCP = false;
   networking.useNetworkd = true;
-  # Public: IPv4 by DHCP, for SSH and updates; no site is served on it.
+  # Public: IPv4 by DHCP (5.222.193.162), for SSH and updates; no site is served on it.
   # IPv6: Hetzner's /64, set statically.
   systemd.network.networks."10-wan" = {
     matchConfig.Name = "enp1s0";
     networkConfig.DHCP = "ipv4";
-    address = [ "TODO(hestia)::1/64" ];   # the server's IPv6 /64, ::1
+    address = [ "2a01:4f9:c018:7ac2::1/64" ];
     gateway = [ "fe80::1" ];
     linkConfig.RequiredForOnline = "routable";
   };
-  # Hetzner private network 10.0.0.0/16, by DHCP. The apps are published on
+  # Hetzner private network 10.0.0.0/16 (hestia: 10.0.0.5), by DHCP. The apps are published on
   # it, so it must be up before they start.
   systemd.network.networks."20-private" = {
     matchConfig.Name = "enp7s0";
@@ -59,10 +58,12 @@ in
   roles.minimal.enable = true;
 
   # ── Kavita ──
-  # Books from the Seafile library "Books"; reached only by xraya's Caddy.
+  # Books from the Seafile library "Books"; reached only by xraya's Caddy
+  # (books.iztiev.dev). The admin, iztiev, is created from the secrets.
   services.kavita-server = {
     enable = true;
     listenAddress = privateIp;
+    adminUser = "iztiev";
     # TODO(hestia): true once its Storage Box sub-account exists (docs/backups.md)
     backup = false;
   };

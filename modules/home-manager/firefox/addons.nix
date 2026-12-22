@@ -3,10 +3,9 @@
 #     Firefox; they can't be removed or disabled in Firefox, only here
 #   - uBlock Origin and FoxyProxy read their settings from the policy
 #     ("managed storage") at every start
-#   - Stylus and Audio Equalizer have no such hook. Stylus: install a style
-#     once from its URL (YouTube: https://raw.githubusercontent.com/iztiev/
-#     stylus/main/youtube.user.css), it then updates itself from there.
-#     Audio Equalizer: its values are set by hand.
+#   - Stylus has no such hook: install a style once from its URL (YouTube:
+#     https://raw.githubusercontent.com/iztiev/stylus/main/youtube.user.css),
+#     it then updates itself from there
 # Other add-ons can still be installed by hand.
 { ... }:
 let
@@ -21,7 +20,8 @@ in
       "uBlock0@raymondhill.net" = amo "ublock-origin";
       "foxyproxy@eric.h.jung" = amo "foxyproxy-standard";
       "{7a7a4a92-a2a0-41d1-9fd7-1e92480d612d}" = amo "styl-us";               # Stylus
-      "{63d150c4-394c-4275-bc32-c464e76a891c}" = amo "audio-equalizer-wext";  # Audio Equalizer
+      # Audio Equalizer: removed from every profile, and can't be installed again
+      "{63d150c4-394c-4275-bc32-c464e76a891c}".installation_mode = "blocked";
       "{71f07200-1221-47d5-8538-dea1c4be3fa9}" = amo "hide-twitch-carousel";
     };
 

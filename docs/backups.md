@@ -8,6 +8,7 @@ away from the Helsinki servers: `u756726.your-storagebox.de`, SFTP on port 23. T
 |---|---|---|---|
 | anthea | `u756726-sub1` | `anthea` | Headscale's database, restored automatically on reinstall |
 | freya | `u756726-sub2` | `freya` | Seafile's databases, config and seahub-data (the files are in S3, not here) |
+| hestia | `u756726-sub3` | `hestia` | Kavita's database (accounts, reading progress), restored automatically on reinstall; the books are in Seafile |
 
 ## How it's protected
 

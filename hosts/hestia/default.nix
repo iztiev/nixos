@@ -64,8 +64,15 @@ in
     enable = true;
     listenAddress = privateIp;
     adminUser = "iztiev";
-    # TODO(hestia): true once its Storage Box sub-account exists (docs/backups.md)
-    backup = false;
+    backup = true;   # the database: nightly to the Storage Box, restored on reinstall
+  };
+
+  # ── Backups ──
+  # Nightly restic to the Storage Box, as sub-account u756726-sub3 (base
+  # directory hestia/). What: services.kavita-server.backup above.
+  services.backup-custom = {
+    enable = true;
+    user = "u756726-sub3";
   };
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): hestia.ts.iztiev.dev ──

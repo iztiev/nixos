@@ -28,13 +28,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Firefox's YouTube style (modules/home-manager/firefox/addons.nix):
-    # after changing it there, `nix flake update stylus` and rebuild
-    stylus = {
-      url = "github:iztiev/stylus";
-      flake = false;
-    };
-
     plasma-manager = {
       url = "github:nix-community/plasma-manager";
       inputs.nixpkgs.follows = "nixpkgs";

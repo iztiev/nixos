@@ -3,27 +3,17 @@
 #     Firefox; they can't be removed or disabled in Firefox, only here
 #   - uBlock Origin and FoxyProxy read their settings from the policy
 #     ("managed storage") at every start
-#   - the YouTube style (github.com/iztiev/stylus) is Firefox's own page
-#     stylesheet, userContent.css, so it needs no add-on; Stylus stays for
-#     writing styles
-#   - Audio Equalizer has no such hook: its values are set by hand
+#   - Stylus and Audio Equalizer have no such hook. Stylus: install a style
+#     once from its URL (YouTube: https://raw.githubusercontent.com/iztiev/
+#     stylus/main/youtube.user.css), it then updates itself from there.
+#     Audio Equalizer: its values are set by hand.
 # Other add-ons can still be installed by hand.
-{ pkgs, inputs, ... }:
+{ ... }:
 let
   amo = slug: {
     install_url = "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
     installation_mode = "force_installed";
   };
-
-  # A user stylesheet only beats the site's own rules with !important (a
-  # style in Stylus doesn't need it), so it is added to every declaration
-  youtubeCss = pkgs.runCommand "youtube-user-content.css" { } ''
-    sed -E '/!important/! s/;[[:space:]]*$/ !important;/' \
-      ${inputs.stylus}/youtube.user.css > $out
-    if grep -E ';[[:space:]]*$' $out | grep -qv '!important'; then
-      echo "youtube.user.css: a declaration without !important" >&2; exit 1
-    fi
-  '';
 in
 {
   programs.firefox.policies = {
@@ -101,9 +91,4 @@ in
       };
     };
   };
-
-  programs.firefox.profiles.default.settings = {
-    "toolkit.legacyUserProfileCustomizations.stylesheets" = true;   # read userContent.css
-  };
-  xdg.configFile."mozilla/firefox/default/chrome/userContent.css".source = youtubeCss;
 }

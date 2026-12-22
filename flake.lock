@@ -439,8 +439,7 @@
         "nixpkgs-llm-agents": "nixpkgs-llm-agents",
         "nixpkgs-stable": "nixpkgs-stable",
         "plasma-manager": "plasma-manager",
-        "sops-nix": "sops-nix",
-        "stylus": "stylus"
+        "sops-nix": "sops-nix"
       }
     },
     "rust-overlay": {
@@ -481,22 +480,6 @@
       "original": {
         "owner": "mic92",
         "repo": "sops-nix",
-        "type": "github"
-      }
-    },
-    "stylus": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1794035211,
-        "narHash": "sha256-N6RImVQQE2k/sVCsPYTsWqbAzUvSjVf766j2ziSOrBA=",
-        "owner": "iztiev",
-        "repo": "stylus",
-        "rev": "b49e5cf21399f9b68fb69b70b5e58a1c9cdaa73b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "iztiev",
-        "repo": "stylus",
         "type": "github"
       }
     },

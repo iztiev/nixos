@@ -64,6 +64,7 @@ in
     enable = true;
     listenAddress = privateIp;
     adminUser = "iztiev";
+    hyphenate = "ru";   # word breaks in Russian text (every book)
     backup = true;   # the database: nightly to the Storage Box, restored on reinstall
   };
 

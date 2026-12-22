@@ -39,6 +39,20 @@ let
 
   booksRoot = "/var/lib/kavita-books";
   dirs = { confDir = "${booksRoot}/ccnet"; dataDir = "${booksRoot}/seafile"; };
+
+  # Hyphenation: the browser hyphenates by the page's language, and Kavita's
+  # page always says English (<html lang="en">; the reader drops the book's
+  # own). So Kavita gets its start page with `hyphenate` as the language and
+  # hyphenation on for the book text (.reading-section), bind-mounted over
+  # the original inside its service: the package itself stays as it is.
+  webroot = "${config.services.kavita.package.frontend}/lib/node_modules/kavita-webui/dist/browser";
+  indexHtml = pkgs.runCommand "kavita-index-${cfg.hyphenate}.html" { } ''
+    sed -e 's|<html lang="en"|<html lang="${cfg.hyphenate}"|' \
+      -e 's|</head>|<style>.reading-section, .reading-section * { hyphens: auto !important; }</style></head>|' \
+      ${webroot}/index.html > $out
+    grep -q '<html lang="${cfg.hyphenate}"' $out && grep -q 'hyphens: auto' $out \
+      || { echo "Kavita's index.html changed: the hyphenation patch no longer fits" >&2; exit 1; }
+  '';
   seafileSecret = { sopsFile = ../../../secrets/seafile-sync.yaml; owner = user; mode = "0400"; };
   s = config.sops.secrets;
 in
@@ -70,6 +84,16 @@ in
       description = "The admin's username, registered on a fresh Kavita (its password: kavita-admin-password).";
     };
 
+    hyphenate = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "[a-z]{2,3}(-[A-Za-z0-9]+)?");
+      default = null;
+      example = "ru";
+      description = ''
+        Hyphenate the book text in the reader, by this language's rules (the
+        browser's own dictionaries), for every book. null: as Kavita does, none.
+      '';
+    };
+
     backup = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -95,6 +119,7 @@ in
     systemd.services.kavita = {
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
+      serviceConfig.BindReadOnlyPaths = lib.mkIf (cfg.hyphenate != null) [ "${indexHtml}:${webroot}/index.html" ];
     };
     networking.firewall.interfaces.${cfg.privateInterface}.allowedTCPPorts = [ 5000 ];
 

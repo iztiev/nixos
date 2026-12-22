@@ -11,6 +11,8 @@
 #   kavita-seafile-books     once: connects the folder to the library (creates
 #                            it if missing); retries every minute until the
 #                            server answers
+#   kavita-rescan (timer)    every 2 minutes: if the books changed, a full
+#                            library scan (see there why)
 #
 # Logins: Kavita's own accounts, by username. A fresh Kavita lets whoever
 # comes first register the admin, so kavita-admin does that at once, from the
@@ -222,6 +224,44 @@ in
         dir = lib.escapeShellArg "${booksRoot}/${cfg.library}";
         secrets = { url = s.seafile-url.path; user = s.seafile-user.path; token = s.seafile-token.path; };
       };
+    };
+
+    # New books: Kavita's folder watching alone misses them. On a change in a
+    # folder that already holds a series (an author's folder, with a book read
+    # before), it rescans that one series only and drops the folder's other
+    # books, and its normal library scan then skips the folder as scanned. So:
+    # every 2 minutes, if the list of books (names, sizes, times) changed since
+    # the last time, a forced scan of the whole library. Unchanged: nothing.
+    systemd.services.kavita-rescan = {
+      description = "Scan Kavita's library \"${cfg.library}\" when its books changed";
+      requires = [ "kavita.service" ];
+      after = [ "kavita.service" "kavita-admin.service" ];
+      path = [ pkgs.curl pkgs.jq pkgs.coreutils pkgs.findutils ];
+      serviceConfig = { User = user; Type = "oneshot"; };
+      script = ''
+        dir=${lib.escapeShellArg "${booksRoot}/${cfg.library}"}
+        state=${booksRoot}/.scanned
+        [ -d "$dir" ] || exit 0
+        now=$(find "$dir" -mindepth 2 -type f -not -name '.*' -printf '%P\t%s\t%T@\n' | sort | sha256sum | cut -d' ' -f1)
+        [ "$now" = "$(cat "$state" 2>/dev/null)" ] && exit 0
+
+        api=http://${cfg.listenAddress}:${toString config.services.kavita.settings.Port}/api
+        curl -sf "$api/health" >/dev/null || { echo "Kavita isn't up: next time" >&2; exit 0; }
+        password=$(cat ${s.kavita-admin-password.path})
+        [ "$password" = none ] && exit 0
+        token=$(jq -n --arg u ${lib.escapeShellArg cfg.adminUser} --arg p "$password" '{username: $u, password: $p}' \
+          | curl -sf -H 'Content-Type: application/json' --data-binary @- "$api/account/login" | jq -r .token)
+        auth="Authorization: Bearer $token"
+        id=$(curl -sf -H "$auth" "$api/library/libraries" | jq -r --arg f "$dir" 'first(.[] | select(.folders | index($f))) | .id')
+        [ -n "$id" ] && [ "$id" != null ] || { echo "No Kavita library has $dir" >&2; exit 1; }
+        curl -sf -o /dev/null -X POST -H "$auth" "$api/library/scan?libraryId=$id&force=true"
+        echo "$now" > "$state"
+        echo "The books changed: scanning library $id"
+      '';
+    };
+    systemd.timers.kavita-rescan = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "2min"; OnUnitInactiveSec = "2min"; };
     };
 
     # ── Backup and restore ──

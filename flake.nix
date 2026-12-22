@@ -28,9 +28,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    firefox-addons = {
-      url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
-      inputs.nixpkgs.follows = "nixpkgs";
+    # Firefox's YouTube style (modules/home-manager/firefox/addons.nix):
+    # after changing it there, `nix flake update stylus` and rebuild
+    stylus = {
+      url = "github:iztiev/stylus";
+      flake = false;
     };
 
     plasma-manager = {
@@ -88,7 +90,7 @@
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ self, nixpkgs, home-manager, firefox-addons, plasma-manager, ... }:
+  outputs = inputs@{ self, nixpkgs, home-manager, plasma-manager, ... }:
     let
       # Every host gets the same modules; hosts/<name> picks what it enables
       # and sets its own nixpkgs.hostPlatform.

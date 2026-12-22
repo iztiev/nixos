@@ -1,6 +1,8 @@
-{ config, pkgs, inputs, ... }:
+{ config, ... }:
 
 {
+  imports = [ ./addons.nix ];   # add-ons, their settings, the YouTube style
+
   # ── Default Browser ──
   xdg.configFile."mimeapps.list".force = true;
 
@@ -16,10 +18,10 @@
     };
   };
 
-  # ── Firefox with Declarative Extensions ──
-  # Add-ons: installed by policy from addons.mozilla.org (latest version, kept
-  # updated by Firefox), in every profile; they can't be removed or disabled
-  # in Firefox, only here. Others can still be installed by hand.
+  # ── Firefox ──
+  # Signing in to the Firefox account is once per machine: the login is
+  # Firefox's own device session, kept in the profile (a rebuild doesn't
+  # touch it), then Sync brings bookmarks, history and tabs.
   programs.firefox = {
     enable = true;
     configPath = "${config.xdg.configHome}/mozilla/firefox";
@@ -29,21 +31,6 @@
       DontCheckDefaultBrowser = true;
       DisablePocket = true;
       SearchBar = "unified";
-
-      ExtensionSettings =
-        let
-          amo = slug: {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
-            installation_mode = "force_installed";
-          };
-        in
-        {
-          "uBlock0@raymondhill.net" = amo "ublock-origin";
-          "foxyproxy@eric.h.jung" = amo "foxyproxy-standard";
-          "{7a7a4a92-a2a0-41d1-9fd7-1e92480d612d}" = amo "styl-us";               # Stylus
-          "{63d150c4-394c-4275-bc32-c464e76a891c}" = amo "audio-equalizer-wext";  # Audio Equalizer
-          "{71f07200-1221-47d5-8538-dea1c4be3fa9}" = amo "hide-twitch-carousel";
-        };
 
       Preferences = {
         # Privacy settings

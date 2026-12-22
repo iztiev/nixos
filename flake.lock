@@ -89,28 +89,6 @@
         "type": "github"
       }
     },
-    "firefox-addons": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "dir": "pkgs/firefox-addons",
-        "lastModified": 1797825775,
-        "narHash": "sha256-jyWxfKEy76DB6YelLoBD+hHZllVOgApF6eOqzj9HMVQ=",
-        "owner": "rycee",
-        "repo": "nur-expressions",
-        "rev": "4399af791cdd56a245a302d60b1f5b01ebba9876",
-        "type": "gitlab"
-      },
-      "original": {
-        "dir": "pkgs/firefox-addons",
-        "owner": "rycee",
-        "repo": "nur-expressions",
-        "type": "gitlab"
-      }
-    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -449,7 +427,6 @@
       "inputs": {
         "cosmic-manager": "cosmic-manager",
         "disko": "disko",
-        "firefox-addons": "firefox-addons",
         "glymur-flake": "glymur-flake",
         "home-manager": "home-manager",
         "izosevka": "izosevka",
@@ -462,7 +439,8 @@
         "nixpkgs-llm-agents": "nixpkgs-llm-agents",
         "nixpkgs-stable": "nixpkgs-stable",
         "plasma-manager": "plasma-manager",
-        "sops-nix": "sops-nix"
+        "sops-nix": "sops-nix",
+        "stylus": "stylus"
       }
     },
     "rust-overlay": {
@@ -503,6 +481,22 @@
       "original": {
         "owner": "mic92",
         "repo": "sops-nix",
+        "type": "github"
+      }
+    },
+    "stylus": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794035211,
+        "narHash": "sha256-N6RImVQQE2k/sVCsPYTsWqbAzUvSjVf766j2ziSOrBA=",
+        "owner": "iztiev",
+        "repo": "stylus",
+        "rev": "b49e5cf21399f9b68fb69b70b5e58a1c9cdaa73b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "iztiev",
+        "repo": "stylus",
         "type": "github"
       }
     },

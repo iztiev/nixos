@@ -17,7 +17,7 @@ keys:
   # freya: placeholder (a throwaway key) until scripts/install.sh puts its host key here
   - &freya age1hr4ykgpf84w4u6tcl63trcz5hk45ddahrvf5eu5jd93sygksfesqx5qgem
   # hestia: placeholder (a throwaway key) until scripts/install.sh puts its host key here
-  - &hestia age1nsfz6ycl74385nc70pwwcnul2e8l6hz2hfxk9e3j8kkdd2wqmclq6rzc5k
+  - &hestia age14v9ma8qrqz45gwna2vgcu3an4tfjx5grse98z5al7e7fd7fa2phq9cx4pr
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:

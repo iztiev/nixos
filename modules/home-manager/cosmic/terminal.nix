@@ -35,6 +35,9 @@ lib.mkIf osConfig.services.cosmic.enable {
     settings = {
       update_check_interval = 0;   # updates come from nixpkgs
       enable_audio_bell = false;
+      # Space between the text and the window's edges (points: top/bottom,
+      # left/right), so the last line doesn't sit on the bottom edge
+      window_padding_width = "6 8";
     };
   };
 

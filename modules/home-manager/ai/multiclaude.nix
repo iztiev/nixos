@@ -45,7 +45,19 @@ in
       set -g pane-border-status top
       set -g pane-border-format ' #{pane_index}  #{s|^${projects}/||;s|^${home}|~|:pane_current_path}#(${gitBranch} "#{pane_current_path}") '
       set -g status-interval 5
-      set -g pane-active-border-style 'fg=green,bold'
+
+      # Borders as shaded bars (Catppuccin Macchiato, like Kitty), so where a
+      # pane ends is clear: the label line above each pane is a band, not a
+      # grey line like the text. The active pane's in green.
+      set -g pane-border-lines heavy
+      set -g pane-border-style 'fg=#6e738d,bg=#363a4f'
+      set -g pane-active-border-style 'fg=#a6da95,bg=#363a4f,bold'
+
+      # An empty row between the bottom panes and the status bar: the status
+      # bar gets two lines, the upper one blank in the terminal's colours
+      set -g status 2
+      set -gF status-format[1] '#{status-format[0]}'
+      set -g status-format[0] '#[fill=terminal]'
     '';
   };
 

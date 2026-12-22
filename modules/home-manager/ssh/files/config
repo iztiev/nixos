@@ -44,7 +44,7 @@ Host localhost
   IdentityFile ~/.ssh/id_iztiev
 # Our machines, by name (the router's DNS resolves them). %L is this machine's
 # hostname: each logs in with its own key, id_rhea or id_thea (keys/users/).
-# gaia, xraya, anthea and freya (servers) only accept these keys; they have none of their own.
+# gaia, xraya, anthea, freya and hestia (servers) only accept these keys; they have none of their own.
 # HostKeyAlias: check their host keys under these names, as listed in
 # keys/hosts/ (programs.ssh.knownHosts), not under the IP address.
 Host gaia
@@ -62,8 +62,12 @@ Host anthea
 Host freya
   HostName 157.180.123.29
   HostKeyAlias freya
+# hestia: Hetzner Cloud (apps: Kavita)
+Host hestia
+  HostName TODO-hestia-ipv4
+  HostKeyAlias hestia
 # Over the mesh (services/tailnet.nix): ssh gaia.ts.iztiev.dev, from anywhere
-Host rhea thea gaia xraya anthea freya *.ts.iztiev.dev
+Host rhea thea gaia xraya anthea freya hestia *.ts.iztiev.dev
   User iztiev
   IdentityFile ~/.ssh/id_%L
   IdentitiesOnly yes

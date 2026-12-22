@@ -129,7 +129,7 @@
         ];
       };
     in {
-      nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" "anthea" "freya" ] mkHost;
+      nixosConfigurations = nixpkgs.lib.genAttrs [ "rhea" "thea" "gaia" "xraya" "anthea" "freya" "hestia" ] mkHost;
 
       # Development shells, one per project: develop <name>, i.e.
       # nix develop ~/nixos#<name> (devshells/<name>.nix)

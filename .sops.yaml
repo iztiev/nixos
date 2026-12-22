@@ -16,6 +16,8 @@ keys:
   - &anthea age1zhpvak8mvjpxxdqk3qgprn8r28f2vzdpz0dcn3vz2xe3qjw27dfq7kgckr
   # freya: placeholder (a throwaway key) until scripts/install.sh puts its host key here
   - &freya age1hr4ykgpf84w4u6tcl63trcz5hk45ddahrvf5eu5jd93sygksfesqx5qgem
+  # hestia: placeholder (a throwaway key) until scripts/install.sh puts its host key here
+  - &hestia age1nsfz6ycl74385nc70pwwcnul2e8l6hz2hfxk9e3j8kkdd2wqmclq6rzc5k
 
 # After changing recipients: sops updatekeys -y secrets/<file>.yaml
 creation_rules:
@@ -30,6 +32,7 @@ creation_rules:
           - *xraya
           - *anthea
           - *freya
+          - *hestia
   # Workstations (roles.desktop): emails, SSH private keys, VLESS server, WiFi
   - path_regex: secrets/workstation\.yaml$
     key_groups:
@@ -46,9 +49,10 @@ creation_rules:
           - *rhea
           - *thea
           - *gaia
-  # Folder sync (services.seafile-sync): the Seafile server's URL, the
-  # account and its API token (POST <url>/api2/auth-token/ with the account's
-  # username and password; it never expires, a password change deletes it)
+  # Folder sync (services.seafile-sync) and Kavita's books (hestia): the
+  # Seafile server's URL, the account and its API token (POST
+  # <url>/api2/auth-token/ with the account's username and password; it never
+  # expires, a password change deletes it)
   - path_regex: secrets/seafile-sync\.yaml$
     key_groups:
       - age:
@@ -56,6 +60,7 @@ creation_rules:
           - *rhea
           - *thea
           - *gaia
+          - *hestia
   # Each server's own SSH host key, so a reinstall keeps it (scripts/install.sh).
   # Admin only: the host has its key on disk already.
   - path_regex: secrets/hostkeys/[^/]+\.yaml$
@@ -64,7 +69,8 @@ creation_rules:
           - *admin
   # One host only: secrets/hosts/<hostname>.yaml (its own SSH key id_<host>,
   # its VLESS client identity; xraya: the xray server and Seafile;
-  # anthea: Headscale's keys; freya: Seafile; every mesh member: its tailscale-auth-key)
+  # anthea: Headscale's keys; freya: Seafile; hestia: Kavita; every mesh
+  # member: its tailscale-auth-key)
   - path_regex: secrets/hosts/rhea\.yaml$
     key_groups:
       - age:
@@ -95,3 +101,8 @@ creation_rules:
       - age:
           - *admin
           - *freya
+  - path_regex: secrets/hosts/hestia\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *hestia

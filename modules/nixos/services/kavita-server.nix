@@ -1,0 +1,192 @@
+# Kavita (a reading server for books, comics and manga), on hestia. Its books
+# are the Seafile library "Books" on freya, kept in a local folder by the
+# Seafile client; Kavita reads that folder. The public side is xraya's Caddy,
+# which forwards the site to `listenAddress` over the private network.
+#
+#   Seafile "Books"  ──seaf-daemon──>  /var/lib/kavita-books/Books  ──>  Kavita
+#
+# Services:
+#   kavita                   Kavita itself (nixpkgs' services.kavita), port 5000
+#   kavita-seafile           the Seafile client's daemon, as the kavita user
+#   kavita-seafile-books     once: connects the folder to the library (creates
+#                            it if missing); retries every minute until the
+#                            server answers
+#
+# Logins: Kavita's own accounts. Whoever opens a fresh Kavita first creates
+# the admin, so it isn't published until that is done (hosts/hestia/README.md).
+#
+# Secrets: secrets/hosts/<host>.yaml: kavita-token-key (signs logins,
+# `head -c 64 /dev/urandom | base64 -w0`); secrets/seafile-sync.yaml: the
+# Seafile account (url, user, token), as for services.seafile-sync.
+#
+# With `backup = true` its database (accounts, reading progress, the library
+# setup) is backed up nightly and put back on a fresh install; the books are
+# in Seafile.
+{ config, lib, pkgs, ... }:
+let
+  cfg = config.services.kavita-server;
+  client = import ./seafile-client.nix { inherit lib pkgs; };
+  hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
+  user = config.services.kavita.user;
+  stateDir = config.services.kavita.dataDir;
+  db = "${stateDir}/config/kavita.db";
+  dumpDir = "/var/backup/kavita";
+
+  booksRoot = "/var/lib/kavita-books";
+  dirs = { confDir = "${booksRoot}/ccnet"; dataDir = "${booksRoot}/seafile"; };
+  seafileSecret = { sopsFile = ../../../secrets/seafile-sync.yaml; owner = user; mode = "0400"; };
+  s = config.sops.secrets;
+in
+{
+  options.services.kavita-server = {
+    enable = lib.mkEnableOption "Kavita with its books from a Seafile library";
+
+    listenAddress = lib.mkOption {
+      type = lib.types.str;
+      example = "10.0.0.5";
+      description = "Address Kavita listens on (the private network; xraya's Caddy goes there).";
+    };
+
+    privateInterface = lib.mkOption {
+      type = lib.types.str;
+      default = "enp7s0";
+      description = "The private network's interface, where port 5000 is opened.";
+    };
+
+    library = lib.mkOption {
+      type = lib.types.str;
+      default = "Books";
+      description = "The Seafile library with the books; Kavita sees it as ${booksRoot}/<library>.";
+    };
+
+    backup = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Back up the database nightly and restore it on a fresh install (needs services.backup-custom).";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    sops.secrets = {
+      kavita-token-key.sopsFile = hostSecrets;
+      seafile-url = seafileSecret;
+      seafile-user = seafileSecret;
+      seafile-token = seafileSecret;
+    };
+
+    services.kavita = {
+      enable = true;
+      settings.IpAddresses = cfg.listenAddress;
+      credentials.token_key = s.kavita-token-key.path;
+    };
+    # The private address must exist before Kavita binds it
+    systemd.services.kavita = {
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+    };
+    networking.firewall.interfaces.${cfg.privateInterface}.allowedTCPPorts = [ 5000 ];
+
+    # ── The books: the Seafile library, synced into a folder ──
+    environment.systemPackages = [ client.seafile ];   # sudo -u kavita seaf-cli status -c ${booksRoot}/ccnet
+    systemd.tmpfiles.rules = [ "d ${booksRoot} 0750 ${user} ${user} - -" ];
+
+    systemd.services.kavita-seafile = {
+      description = "Seafile client for Kavita's books";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      path = [ client.seafile ];
+      preStart = client.init dirs;
+      script = client.daemon dirs;
+      serviceConfig = {
+        User = user;
+        Restart = "on-failure";
+        RestartSec = 10;
+      };
+    };
+
+    systemd.services.kavita-seafile-books = {
+      description = "Connect Kavita's books folder to the Seafile library \"${cfg.library}\"";
+      wantedBy = [ "multi-user.target" ];
+      requires = [ "kavita-seafile.service" ];
+      after = [ "kavita-seafile.service" ];
+      # Until it succeeds, again every minute
+      unitConfig.StartLimitIntervalSec = 0;
+      path = client.path;
+      serviceConfig = {
+        User = user;
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "on-failure";
+        RestartSec = 60;
+      };
+      script = client.connect {
+        inherit (dirs) confDir;
+        inherit (cfg) library;
+        dir = lib.escapeShellArg "${booksRoot}/${cfg.library}";
+        secrets = { url = s.seafile-url.path; user = s.seafile-user.path; token = s.seafile-token.path; };
+      };
+    };
+
+    # ── Backup and restore ──
+    # Nightly: a consistent copy of the live database (sqlite .backup), which
+    # restic then uploads.
+    services.backup-custom = lib.mkIf cfg.backup {
+      paths = [ dumpDir ];
+      prepareCommand = ''
+        install -d -m 0700 ${dumpDir}
+        if [ -e ${db} ]; then
+          ${lib.getExe pkgs.sqlite} ${db} ".backup '${dumpDir}/kavita.db'"
+        fi
+      '';
+    };
+
+    # Fresh install (no database yet): put the latest backup in place before
+    # Kavita starts and would create an empty one. No repository or no
+    # snapshot yet means starting empty; any other failure stops here, and
+    # Kavita doesn't start, rather than start empty and get backed up over the
+    # real one.
+    systemd.services.kavita-restore = lib.mkIf cfg.backup {
+      description = "Restore the Kavita database from the backup (fresh install only)";
+      before = [ "kavita.service" ];
+      requiredBy = [ "kavita.service" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = "!${db}";
+      path = [ config.services.backup-custom.restic pkgs.jq pkgs.coreutils ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        TimeoutStartSec = "5min";
+      };
+      script = ''
+        # The network may still be coming up: retry for about 2 minutes
+        for _ in $(seq 12); do
+          rc=0
+          snapshots=$(restic-backup snapshots --json --path ${dumpDir}) || rc=$?
+          case $rc in
+            0) break ;;
+            10) echo "No backup repository yet: starting with an empty database"; exit 0 ;;
+          esac
+          sleep 10
+        done
+        [ "$rc" -eq 0 ] || { echo "Backup repository not readable (restic exit $rc)" >&2; exit 1; }
+        if [ "$(jq 'length' <<<"$snapshots")" -eq 0 ]; then
+          echo "No backup of ${dumpDir} yet: starting with an empty database"
+          exit 0
+        fi
+
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        restic-backup restore latest --path ${dumpDir} --target "$tmp"
+        if [ ! -e "$tmp${dumpDir}/kavita.db" ]; then
+          echo "The latest backup has no database yet: starting empty"
+          exit 0
+        fi
+        install -d -m 0750 -o ${user} -g ${user} ${stateDir} ${stateDir}/config
+        install -m 0600 -o ${user} -g ${user} "$tmp${dumpDir}/kavita.db" ${db}
+        echo "Restored ${db} from snapshot $(jq -r 'max_by(.time).short_id' <<<"$snapshots")"
+      '';
+    };
+  };
+}

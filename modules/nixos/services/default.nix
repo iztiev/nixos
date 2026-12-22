@@ -6,6 +6,7 @@
     ./xray-server.nix
     ./seafile-server.nix
     ./seafile-sync.nix
+    ./kavita-server.nix
     ./web-front.nix
     ./headscale-server.nix
     ./backup.nix

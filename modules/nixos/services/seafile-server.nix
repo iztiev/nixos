@@ -176,7 +176,10 @@ in
           "--innodb-buffer-pool-size=32M"
           "--innodb-log-buffer-size=4M"
           "--performance-schema=OFF"
-          "--max-connections=30"
+          # Seahub, seaf-server, seafevents and its SeaSearch indexing each keep
+          # their own pool; 30 ran out (Seahub: "Too many connections", every
+          # page an error). Idle connections cost little; MariaDB's default.
+          "--max-connections=151"
           "--table-open-cache=200"
           "--key-buffer-size=4M"
         ];

@@ -76,11 +76,11 @@ in
   };
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): hestia.ts.iztiev.dev ──
-  # TODO(hestia): after ./scripts/anthea.sh key hestia
-  # services.tailnet = {
-  #   enable = true;
-  #   tags = [ "tag:server" ];
-  # };
+  # A server: reaches the other servers, and iztiev's machines reach it.
+  services.tailnet = {
+    enable = true;
+    tags = [ "tag:server" ];
+  };
 
   system.stateVersion = "27.05";
 }

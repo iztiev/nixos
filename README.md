@@ -179,7 +179,7 @@ flowchart TB
 
 The machines log into each other by name (`ssh gaia`, `ssh xraya`), each
 with its own key (`keys/users/`), and host keys are pinned (`keys/hosts/`). From anywhere, the mesh
-VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia and xraya are in it
+VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia, xraya and hestia are in it
 ([`docs/mesh-vpn.md`](docs/mesh-vpn.md)).
 
 ### Deploying

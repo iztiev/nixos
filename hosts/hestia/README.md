@@ -7,10 +7,11 @@ and installing a Hetzner server is in [`docs/hetzner-servers.md`](../../docs/het
 
 ## Kavita
 
-- **Books:** put EPUBs (or comics, PDFs) into the Seafile library "Books" (created by hestia if it
-  doesn't exist). The Seafile client on hestia keeps it in `/var/lib/kavita-books/Books`, and Kavita
-  reads that folder. In Kavita, add a library with that folder once; new books show up at its next
-  scan (Kavita scans daily, or *Scan* in the library's menu).
+- **Books:** put EPUBs (or PDFs) into the Seafile library "Books", **in a folder per author**:
+  `Books/<Author>/<Title>.epub`. Kavita skips files lying at the top of the library. The Seafile
+  client on hestia keeps the library in `/var/lib/kavita-books/Books` (within about 30 s), and Kavita
+  watches that folder, so a new book shows up by itself. A fresh install sets up Kavita's library
+  and folder watching; if one is ever missed, *Scan* in the library's menu.
 - **Logins:** Kavita's own accounts, by **username**: the admin is `iztiev`, with the password
   `kavita-admin-password` from `secrets/hosts/hestia.yaml` (email: the Seafile account's). A fresh
   Kavita lets whoever comes first register the admin, so the `kavita-admin` service registers it at

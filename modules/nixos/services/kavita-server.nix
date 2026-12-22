@@ -14,7 +14,8 @@
 #
 # Logins: Kavita's own accounts, by username. A fresh Kavita lets whoever
 # comes first register the admin, so kavita-admin does that at once, from the
-# secrets (Kavita refuses any registration once a user exists). Until the
+# secrets (Kavita refuses any registration once a user exists), turns on
+# folder watching and adds the library of the books folder. Until the
 # password is set, the site must not be published.
 #
 # Secrets: secrets/hosts/<host>.yaml: kavita-token-key (signs logins,
@@ -130,10 +131,29 @@ in
           --data-binary @- "$api/account/register" <<<"$body")
         case "$code" in
           200) echo "Registered the admin ${cfg.adminUser}" ;;
-          400) if grep -q 'Not allowed' "$out"; then echo "Kavita has its users already"
+          400) if grep -q 'Not allowed' "$out"; then echo "Kavita has its users already"; exit 0
                else echo "Registration refused: $(head -c 300 "$out")" >&2; exit 1; fi ;;
           *) echo "Kavita answered $code" >&2; exit 1 ;;
         esac
+
+        # Fresh Kavita only (with the new admin's token): folder watching on,
+        # so new books show up at once, and the library of the books folder.
+        # Kavita reads only books inside a folder of it (one per author), not
+        # loose files at its top.
+        auth="Authorization: Bearer $(jq -r .token "$out")"
+        curl -sf -H "$auth" "$api/settings" | jq '.enableFolderWatching = true' \
+          | curl -sf -o /dev/null -H "$auth" -H 'Content-Type: application/json' --data-binary @- "$api/settings"
+        echo "Folder watching on"
+        # type 2 = Book, file types 2 = EPUB and 3 = PDF, metadata from 2 = Hardcover
+        jq -n --arg n ${lib.escapeShellArg cfg.library} --arg f ${lib.escapeShellArg "${booksRoot}/${cfg.library}"} '{
+          id: 0, name: $n, type: 2, folders: [$f], fileGroupTypes: [2, 3], excludePatterns: [],
+          folderWatching: true, includeInDashboard: true, includeInSearch: true,
+          manageCollections: true, manageReadingLists: true, allowScrobbling: false,
+          allowMetadataMatching: true, enableMetadata: true, metadataProvider: 2,
+          removePrefixForSortName: false, inheritWebLinksFromFirstChapter: false,
+          collapseSeriesRelationships: false, defaultLanguage: ""
+        }' | curl -sf -o /dev/null -H "$auth" -H 'Content-Type: application/json' --data-binary @- "$api/library/create"
+        echo "Created the library ${cfg.library} (${booksRoot}/${cfg.library})"
       '';
     };
 

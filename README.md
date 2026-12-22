@@ -39,8 +39,8 @@ Docker gets it from its dev shell ([Dev shells](#dev-shells)).
 
 | Guide | For |
 |---|---|
-| [`hosts/rhea/README.md`](hosts/rhea/README.md) | installing rhea: NixOS ISO, dual boot with Windows, Secure Boot |
-| [`hosts/thea/README.md`](hosts/thea/README.md) | installing thea from the Omarchy live USB |
+| [`hosts/rhea/README.md`](hosts/rhea/README.md) | installing rhea: the installer ISO, dual boot with Windows, Secure Boot |
+| [`hosts/thea/README.md`](hosts/thea/README.md) | installing thea from its installer ISO; the llm entry |
 | [`docs/hetzner-servers.md`](docs/hetzner-servers.md) | adding, installing and updating Hetzner servers |
 | [`hosts/gaia/README.md`](hosts/gaia/README.md) | gaia: reaching it, multiclaude, updating, T2 hardware notes |
 | [`hosts/xraya/README.md`](hosts/xraya/README.md) | xraya: websites, deploys, reinstalling |
@@ -185,7 +185,7 @@ VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia and xraya are in it
 | What | How |
 |---|---|
 | A workstation or gaia, on itself | `rebuild` (`nixos-rebuild switch --flake ~/nixos --sudo`) |
-| A workstation or gaia, fresh install | `install.sh` from a live USB, see the host's guide (`hosts/<name>/README.md`) |
+| A workstation or gaia, fresh install | the [installer ISO](#installer-isos), then `fleet-install`; see the host's guide (`hosts/<name>/README.md`) |
 | A Hetzner server, install | `./scripts/install.sh <host>` (see [`docs/hetzner-servers.md`](docs/hetzner-servers.md)) |
 | Any machine, from another one | `./scripts/rebuild.sh <host>` (built there; then pulls its `~/nixos`, if it has one) |
 | xraya's proxy clients | `./scripts/xraya.sh add/remove` (see [`hosts/xraya/README.md`](hosts/xraya/README.md)) |
@@ -193,6 +193,28 @@ VPN reaches them as `<host>.ts.iztiev.dev`: rhea, thea, gaia and xraya are in it
 
 The Hetzner servers hold no copy of this repo: a workstation evaluates the config and the server
 builds and activates it. Every build records its commit: `nixos-version --configuration-revision`.
+
+### Installer ISOs
+
+rhea, thea and gaia are installed from the fleet's own installer ISOs: NixOS's graphical installer
+(COSMIC desktop) with Bitwarden for the sops admin key, and *Install fleet machine* / `fleet-install`,
+which runs this repo's `install.sh`. They are built in the private repo
+[iztiev/nixos-iso](https://github.com/iztiev/nixos-iso) (`~/Projects/github/iztiev/nixos-iso`,
+its README tells how) and kept in Seafile's **"Installers"** library on freya:
+
+| File | Machines | Built on |
+|---|---|---|
+| `nixos-fleet-amd64-26.11.iso` (+ `.sha256`) | rhea, gaia (t2linux kernel: the T2 Mac and PCs) | rhea |
+| `nixos-fleet-aarch64-26.11.iso` (+ `.sha256`) | thea (its kernel, device tree and ASUS firmware) | thea |
+
+```bash
+sha256sum -c nixos-fleet-amd64-26.11.iso.sha256    # next to the downloaded ISO
+sudo dd if=nixos-fleet-amd64-26.11.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+Keep them private: the aarch64 ISO contains ASUS firmware that may not be redistributed. When this
+repo bumps a kernel input (`glymur-flake`/`nixpkgs-glymur` for thea, `nixos-hardware` for gaia), bump
+it in nixos-iso too and rebuild the ISO (`./build-iso.sh <arch> 26.11-1` and upload it).
 
 ### Planned
 

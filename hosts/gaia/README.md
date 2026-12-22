@@ -67,8 +67,11 @@ NixOS firewall: open them in `networking.firewall.allowedTCPPorts` in `hosts/gai
 
 ## Reinstalling
 
-`install.sh` from a NixOS minimal ISO, as in the [rhea guide](../rhea/README.md) (no Secure Boot,
-no second disk). A T2 Mac boots a USB stick only with Startup Security Utility (macOS Recovery) set
-to *No Security* and *Allow booting from external media*; hold **Option** at power-on for the boot
-menu. The installer reuses gaia's host key from `secrets/hostkeys/gaia.yaml`, so nothing in the
-repo changes and the other machines keep trusting it.
+From the fleet's **amd64 installer ISO** (`nixos-fleet-amd64-26.11.iso` in Seafile's "Installers"
+library, see [Installer ISOs](../../README.md#installer-isos)): its t2linux kernel runs on the T2 Mac,
+which a stock NixOS ISO doesn't drive well. A T2 Mac boots a USB stick only with Startup Security
+Utility (macOS Recovery) set to *No Security* and *Allow booting from external media*; hold
+**Option** (⌥) at power-on and pick *EFI Boot*. Plug in Ethernet (the ISO has no T2 Wi-Fi firmware),
+then *Install fleet machine* or `fleet-install`, as in the [rhea guide](../rhea/README.md) (no Secure
+Boot, no second disk). The installer reuses gaia's host key from `secrets/hostkeys/gaia.yaml`, so
+nothing in the repo changes and the other machines keep trusting it.

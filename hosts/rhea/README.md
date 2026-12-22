@@ -21,10 +21,13 @@ nothing to hand-edit in `hardware-configuration.nix`.
 - BitLocker on C: must be off or suspended, because the key change in step 6 would trigger recovery.
   Check with `manage-bde -status C:` (admin). To suspend: `manage-bde -protectors -disable C: -RebootCount 0`,
   then resume afterwards with `manage-bde -protectors -enable C:`.
-- Have the sops **admin age key** (`AGE-SECRET-KEY-1…`) at hand (password manager / USB). The install
-  needs it to re-encrypt the secrets for the new machine's host key. Without
+- Have the sops **admin age key** (`AGE-SECRET-KEY-1…`) at hand (Bitwarden, which the installer ISO
+  has). The install needs it to re-encrypt the secrets for the new machine's host key. Without
   that there is no login: `users.mutableUsers = false` and the password comes from sops.
-- Flash the NixOS **minimal ISO** (unstable or 25.11, x86_64) to a USB stick (Rufus, dd mode).
+- Write the fleet's **amd64 installer ISO** to a USB stick: `nixos-fleet-amd64-26.11.iso` and its
+  `.sha256` from Seafile's "Installers" library (check, then `dd`, or Rufus in dd mode; see
+  [Installer ISOs](../../README.md#installer-isos)). Any NixOS ISO works too; the fleet one already has
+  git, sops and Bitwarden.
 
 ### 1. Firmware: put Secure Boot into Setup Mode
 
@@ -34,7 +37,7 @@ with the factory Microsoft keys). Do this **after** the Windows reset, right bef
 > Want a newer BIOS? Flash it (Q-Flash) **now**, before this step. A BIOS update restores the factory keys
 > and wipes your enrolled ones. After the install, that means redoing this step and step 6.
 
-1. Plug in the NixOS USB stick. Reboot and press **DEL** repeatedly to enter the BIOS.
+1. Plug in the installer USB stick. Reboot and press **DEL** repeatedly to enter the BIOS.
 2. If you see the simplified *Easy Mode* screen, press **F2** to switch to *Advanced Mode*.
 3. **Boot** tab → check that **CSM Support** is *Disabled* (it must be for Secure Boot; it already is if Windows boots with Secure Boot on).
 4. **Boot** tab → **Secure Boot** (submenu):
@@ -53,16 +56,13 @@ under Boot → Secure Boot (Key Management). Nothing else in the firmware needs 
 
 ### Automated: `install.sh` (does steps 2–5 for you)
 
-After booting the ISO:
+The ISO starts a COSMIC desktop, logged in. Connect to Wi-Fi (the panel, or `nmtui` in a terminal), then
+click **Install fleet machine** (panel or desktop); in a terminal, `fleet-install` does the same. When it
+asks for the admin key, copy it from Bitwarden and paste with **Ctrl+Shift+V**.
 
-```bash
-sudo -i
-nmtui                                  # connect to WiFi
-bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)
-```
-
-`iztiev.dev/nixos/install.sh` redirects to the script on GitHub. If it's unreachable, use
-`https://raw.githubusercontent.com/iztiev/nixos/main/install.sh` directly.
+`fleet-install` runs `bash <(curl -fsSL https://iztiev.dev/nixos/install.sh)` as root (that URL
+redirects to the script on GitHub); from another NixOS ISO, run that line yourself after `sudo -i`. If
+`iztiev.dev` is unreachable, use `https://raw.githubusercontent.com/iztiev/nixos/main/install.sh` directly.
 
 The script clones the repo and asks which machine to install (answer `rhea`). It checks the disk from
 `hosts/<machine>/disko.nix` against the hardware, or asks for it if that file still has a placeholder. For rhea
@@ -91,7 +91,7 @@ sudo -i
 nmtui                                  # Activate a connection → your 5 GHz network
 # if nmtui is missing on your ISO: wpa_passphrase "SSID" "PASSWORD" > /etc/wpa_supplicant.conf && systemctl restart wpa_supplicant
 ping -c3 nixos.org
-nix-shell -p git                       # git isn't on the minimal ISO
+nix-shell -p git                       # only on an ISO without git (the fleet ISO has it)
 git clone https://github.com/iztiev/nixos /tmp/nixos
 
 ls -l /dev/disk/by-id/ | grep -e Patriot -e eui.002538db31a00ce3
@@ -195,7 +195,7 @@ whose keys were enrolled.
 ### Troubleshooting
 
 - **No login / wrong password:** the secrets weren't encrypted for this machine's SSH host key. Boot an older
-  generation or the ISO; on a machine with the admin key, put this host's `ssh-to-age` recipient in `.sops.yaml`,
+  generation or the installer ISO; on a machine with the admin key, put this host's `ssh-to-age` recipient in `.sops.yaml`,
   run `sops updatekeys` on `secrets/*.yaml`, then rebuild.
 - **Keys never enrolled** (`sbctl status` shows Setup Mode: Enabled + Secure Boot: Disabled after two boots):
   firmware wasn't in Setup Mode. Redo step 1 (Boot → Secure Boot → Reset To Setup Mode) and reboot; systemd-boot enrolls on that boot.

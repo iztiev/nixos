@@ -55,7 +55,9 @@ in
 
       # An empty row between the bottom panes and the status bar: the status
       # bar gets two lines, the upper one blank in the terminal's colours
+      # (back to the defaults first, so sourcing this again doesn't copy the blank)
       set -g status 2
+      set -gu status-format
       set -gF status-format[1] '#{status-format[0]}'
       set -g status-format[0] '#[fill=terminal]'
     '';

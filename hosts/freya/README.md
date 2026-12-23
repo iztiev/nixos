@@ -10,7 +10,7 @@ internet ──> xraya :443 xray ──> Caddy ──> private network ──> f
                                                                   └─ files: S3 buckets (HEL1)
 ```
 
-freya serves nothing on the internet: xraya's Caddy forwards the Seafile site (the `domain` secret)
+freya serves nothing on the internet: xraya's Caddy forwards the Seafile site, `drive.iztiev.dev` (the `domain` secret),
 to it over the Hetzner private network (`services.web-front` on xraya). Port 8000 is open only on
 the private interface.
 

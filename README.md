@@ -127,7 +127,7 @@ New shell: add `devshells/<name>.nix` and a line for it in `devShells` in `flake
 | **gaia** | MacBook Pro 16" 2019 (T2) | home (other router) | headless home server: Podman, Claude Code agents (`multiclaude`) | installed |
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy behind xray) | installed |
 | **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN), backed up nightly | installed |
-| **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro, files in HEL1 Object Storage, backed up nightly | installed |
+| **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro at `drive.iztiev.dev`, files in HEL1 Object Storage, backed up nightly | installed |
 | **hestia** | Hetzner Cloud x86 | Helsinki, private network | apps: Kavita at `books.iztiev.dev` (books from Seafile's "Books"), backed up nightly | installed |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale, git identity and
@@ -177,7 +177,7 @@ flowchart TB
     caddy -- "iztiev.dev" --> redirects
     home <-- "mesh VPN (ts.iztiev.dev)" --> xraya & hestia
     home -- "mesh: login, relay (HTTPS 443, STUN 3478)" --> anthea
-    caddy -- "Seafile domain, private IP" --> freya
+    caddy -- "drive.iztiev.dev, private IP" --> freya
     caddy -- "books.iztiev.dev, private IP" --> hestia
     hestia -. "syncs the Books library (via Caddy)" .-> freya
     freya --> bucket

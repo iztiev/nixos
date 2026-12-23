@@ -1,8 +1,8 @@
 # xraya — xray VLESS/REALITY server
 
 Hetzner Cloud x86 server. It runs the proxy that rhea, thea and the phone
-connect through, with the Seafile site (served by freya) as the website it
-hides behind. It took over the
+connect through, with the Seafile site `drive.iztiev.dev` (served by freya) as
+the website it hides behind. It took over the
 proxy from the earlier anthea (now a new server running Headscale) with the
 same identity (REALITY key, client UUIDs, domain), so clients didn't change.
 
@@ -26,7 +26,7 @@ rhea or thea** (the same on both, x86 or ARM), unless it says "on xraya".
 ```
 
 A client with a valid UUID and shortId is proxied. Anyone else (a browser, a
-scanner) gets the real Seafile site with a real certificate, so the domain
+scanner) gets the real Seafile site (`drive.iztiev.dev`) with a real certificate, so the domain
 looks like an ordinary website.
 
 | Part | Runs as | Defined in |
@@ -55,12 +55,13 @@ Currently:
 
 | Site | What |
 |---|---|
-| `domain` (secret) | Seafile on freya (10.0.0.3:8000), the REALITY cover site |
+| `drive.iztiev.dev` (the `domain` secret) | Seafile on freya (10.0.0.3:8000), the REALITY cover site |
+| `books.iztiev.dev` | Kavita on hestia (10.0.0.5:5000) |
 | `iztiev.dev` | `/nixos/install.sh` → install.sh on GitHub, `/nixos` → this repo, else 404 |
 
 Services on other servers are proxied over the Hetzner private network, so
 those servers serve nothing on the internet themselves: Seafile on freya
-(`services.web-front.seafileUpstream`). anthea, Headscale, has its own public IP instead.
+(`services.web-front.seafileUpstream`), Kavita on hestia. anthea, Headscale, has its own public IP instead.
 
 ## Files
 

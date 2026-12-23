@@ -154,7 +154,7 @@ flowchart TB
     subgraph home["Home"]
         rhea["rhea<br/>desktop"]
         thea["thea<br/>laptop"]
-        gaia["gaia<br/>home server<br/>(Podman, Claude agents)"]
+        gaia["gaia<br/>home server"]
     end
 
     subgraph hetzner["Hetzner, Helsinki"]

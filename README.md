@@ -128,7 +128,7 @@ New shell: add `devshells/<name>.nix` and a line for it in `devShells` in `flake
 | **xraya** | Hetzner Cloud x86 | Helsinki (hel1) | public web front (Caddy behind xray) | installed |
 | **anthea** | Hetzner Cloud x86 | own public IP | Headscale at `tailscale.iztiev.dev` (mesh VPN control server, relay, STUN), backed up nightly | installed |
 | **freya** | Hetzner Cloud x86 | Helsinki, private network | Seafile Pro, files in HEL1 Object Storage, backed up nightly | installed |
-| **hestia** | Hetzner Cloud x86 | Helsinki, private network | apps: Kavita (books from Seafile's "Books") | being set up |
+| **hestia** | Hetzner Cloud x86 | Helsinki, private network | apps: Kavita at `books.iztiev.dev` (books from Seafile's "Books"), backed up nightly | installed |
 
 Roles (`modules/nixos/roles/`): every host gets `common` (users, SSH, sops, locale, git identity and
 the GitHub key, so any machine can commit and push this repo). Workstations add `desktop` (GUI,

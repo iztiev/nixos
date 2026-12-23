@@ -165,6 +165,7 @@ flowchart TB
         anthea["anthea<br/>Headscale, own public IP"]
         subgraph private["private network"]
             freya["freya<br/>Seafile Pro (Podman)"]
+            hestia["hestia<br/>apps: Kavita"]
         end
         bucket[("HEL1 Object Storage<br/>3 buckets: Seafile's files")]
     end
@@ -174,12 +175,15 @@ flowchart TB
     internet -- "HTTPS" --> caddy
     home -- "deploys over SSH" --> hetzner
     caddy -- "iztiev.dev" --> redirects
-    home <-- "mesh VPN (ts.iztiev.dev)" --> xraya
+    home <-- "mesh VPN (ts.iztiev.dev)" --> xraya & hestia
     home -- "mesh: login, relay (HTTPS 443, STUN 3478)" --> anthea
     caddy -- "Seafile domain, private IP" --> freya
+    caddy -- "books.iztiev.dev, private IP" --> hestia
+    hestia -. "syncs the Books library (via Caddy)" .-> freya
     freya --> bucket
     anthea -- "restic" --> storagebox
     freya -- "restic" --> storagebox
+    hestia -- "restic" --> storagebox
 ```
 
 The machines log into each other by name (`ssh gaia`, `ssh xraya`), each

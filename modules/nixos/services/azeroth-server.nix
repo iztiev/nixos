@@ -28,6 +28,10 @@
 #   build-jobs.patch    8 compiler processes instead of nproc + 1 = 17, for
 #                       32 GB without disk swap. Limiting the CPUs doesn't
 #                       help: containers reset an inherited CPU affinity.
+#   starting-skillbars.patch  not about Podman: one SQL file of
+#                       mod-individual-progression still has the table columns
+#                       from before the core's 2026-12-08 change, which stops
+#                       the database import. Drop it once a new rev fixes that.
 #   pruneFilters        podman-prune would delete the finished one-shot
 #                       containers with their images, and the next start would
 #                       have to compile them again
@@ -139,6 +143,7 @@ let
         git apply ${./azeroth/scripts.patch}
         # Applied by setup.sh itself, with the project's own core patches
         install -m 0644 ${./azeroth/build-jobs.patch} patches/9000-build-jobs.patch
+        install -m 0644 ${./azeroth/starting-skillbars.patch} patches/9001-starting-skillbars.patch
         install -m 0644 ${composePodman} docker-compose.podman.yml
         # Not cp -a: directories from the Nix store are read-only
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp

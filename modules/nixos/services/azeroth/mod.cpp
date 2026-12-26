@@ -29,14 +29,16 @@ constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block
 constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts), flat health from buffs, flat mana (gear and buffs)
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
 constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs, bonuses to single schools too
-constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs and drinks (the part from spirit already grows with it)
+constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs, drinks and totems (the part from spirit already grows with it)
+constexpr float HEALER_MANA    = 3.0f;  // while in a healing spec (see IsHealer), instead of STATS_MULT for spirit and of MANA_REGEN_MULT: x3
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's damage, everywhere: x1.5; 1 = off
 constexpr float CASTER_DAMAGE  = 1.2f;  // the same for every other class, pets included, everywhere: x1.2; 1 = off
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
-constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive: x3
+constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, and what I heal my pet for: x3
+constexpr float HEAL_DONE      = 1.5f;  // healing I do to others: x1.5
 constexpr int32 POTION_MANA    = 3;     // mana from potions: x3 (health from them goes by HEAL_TAKEN)
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
@@ -59,7 +61,8 @@ constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged o
 constexpr uint32 START_BAG = 23162;
 
 // Self-heal: the shaman's Riptide, which every client already has. For every class but the shaman,
-// who learns the real one. 6 s cooldown, free for a warrior, costs others mana, always lands on me.
+// who has heals of its own (the real Riptide only from WotLK on). 6 s cooldown, free for classes
+// without mana, always lands on me.
 // The tooltip shows the shaman's numbers; these are the real ones, and HEAL_TAKEN, spell power,
 // crits and healing debuffs don't change them.
 constexpr uint32 SELF_HEAL_SPELL = 61295; // Riptide, rank 1; 0 = off
@@ -80,8 +83,15 @@ constexpr float TOUGHNESS        = 1.1f;  // the warrior's talent, +10% armor fr
 // interrupt casts) don't move them. Interrupts, stuns and silences still work.
 constexpr bool  STEADY_CASTING   = true;
 
-// Characters of any class but warrior: threat they cause, 0.1 = a tenth; 1 = off. Not their pets'.
-constexpr float CASTER_THREAT    = 0.1f;
+// Threat I cause (not my pets), for every class: while the switch is on, to tank, and while it is off.
+// The switch is the paladin's Righteous Fury, which every client already has: cast it for on, remove
+// the buff for off. It stays until then or until death. The tooltip speaks of Holy spells only.
+constexpr uint32 THREAT_SWITCH   = 25780; // 0 = no switch, always THREAT_OFF
+constexpr float THREAT_ON        = 5.0f;
+constexpr float THREAT_OFF       = 0.1f;
+
+// Taunt for the shaman, who has none: the death knight's Dark Command. 30 m, 8 s cooldown, free. 0 = off
+constexpr uint32 SHAMAN_TAUNT    = 56222;
 
 // What counts as control
 constexpr AuraType CONTROL_AURAS[] =
@@ -130,7 +140,7 @@ static bool IsMe(Unit const* unit)
         [unit](std::string_view name) { return StringEqualI(unit->GetName(), name); });
 }
 
-// The characters that get TANK_ARMOR, STEADY_CASTING and CASTER_THREAT
+// The characters that get TANK_ARMOR and STEADY_CASTING
 static bool IsMyCaster(Unit const* unit)
 {
     return IsMe(unit) && unit->getClass() != CLASS_WARRIOR;
@@ -258,8 +268,10 @@ struct DoubleDamageState : public DataMap::Base
     int32 extraPenetration = 0;
     uint32 timer = 0;
     uint32 honorToday = 0; // today's honor already accounted for
-    std::unordered_map<ObjectGuid, float> threat; // on each enemy, after our reduction
+    std::unordered_map<ObjectGuid, float> threat; // on each enemy, after our multiplier
     bool selfHealTick = false; // the heal being computed is a tick of the self-heal
+    bool healTick = false;     // the heal being computed is a tick of any other one
+    bool healer = false;       // in a healing spec, looked up once a second
 };
 
 static DoubleDamageState& State(Player* player)
@@ -291,6 +303,35 @@ struct PlayerManaRegen : public Player
     static int32 FromGear(Player* player) { return int32(player->*(&PlayerManaRegen::m_baseManaRegen)); }
 };
 
+// From mod-era-talents: talent points by tree in its Classic and TBC talents, which the core doesn't
+// know. false = the character has the core's own talents.
+extern bool EraTalentBots_SpecTabs(Player* player, uint32* tabs3);
+
+// Most talent points in a healing tree
+static bool IsHealer(Player* player)
+{
+    uint32 points[3] = {};
+    if (!EraTalentBots_SpecTabs(player, points))
+    {
+        uint8 own[3] = {};
+        player->GetTalentTreePoints(own);
+        std::copy(std::begin(own), std::end(own), std::begin(points));
+    }
+
+    uint32 const most = std::max({ points[0], points[1], points[2] });
+    if (!most)
+        return false;
+
+    switch (player->getClass())
+    {
+        case CLASS_PRIEST:  return points[2] < most;  // discipline or holy
+        case CLASS_PALADIN: return points[0] == most;
+        case CLASS_DRUID:
+        case CLASS_SHAMAN:  return points[2] == most;
+        default:            return false;
+    }
+}
+
 class DoubleDamageUnitScript : public UnitScript
 {
 public:
@@ -318,9 +359,8 @@ public:
             victim->RewardRage(uint32(missing), 0, false);
     }
 
-    // Healing on me. The core passes the two units in a different order: (target, healer) for
-    // periodic healing, (healer, target) for direct healing, so check both.
-    // Side effect: healing I do to others (e.g. bandages) is multiplied too.
+    // Healing on me and healing I do. The core passes the two units in a different order: (target,
+    // healer) for periodic healing, (healer, target) for direct healing.
     void ModifyHealReceived(Unit* first, Unit* second, uint32& heal, SpellInfo const* spellInfo) override
     {
         if (spellInfo && spellInfo->Id == SELF_HEAL_SPELL && first == second && HasSelfHeal(first))
@@ -331,8 +371,14 @@ public:
             return;
         }
 
-        if (IsMe(first) || IsMe(second))
-            heal = uint32(heal * HEAL_TAKEN);
+        Unit* me = IsMe(first) ? first : IsMe(second) ? second : nullptr;
+        if (!me)
+            return;
+
+        bool& tick = State(me->ToPlayer()).healTick;
+        Unit* target = tick ? first : second;
+        tick = false;
+        heal = uint32(heal * (target && IsMe(target->GetCharmerOrOwnerPlayerOrPlayerItself()) ? HEAL_TAKEN : HEAL_DONE));
     }
 
     // My damage
@@ -361,6 +407,14 @@ public:
         if (spellInfo && spellInfo->Id == SELF_HEAL_SPELL && target == attacker && HasSelfHeal(target))
         {
             State(target->ToPlayer()).selfHealTick = true;
+            return;
+        }
+
+        if (spellInfo && (spellInfo->HasAura(SPELL_AURA_PERIODIC_HEAL) || spellInfo->HasAura(SPELL_AURA_OBS_MOD_HEALTH))
+            && !IsMyAttack(attacker, target) && !IsHostileHitOnMe(attacker, target, spellInfo))
+        {
+            if (Unit* me = IsMe(target) ? target : IsMe(attacker) ? attacker : nullptr)
+                State(me->ToPlayer()).healTick = true;
             return;
         }
 
@@ -394,13 +448,19 @@ public:
         PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE
     }) { }
 
-    // The self-heal is taught at each load and never saved: the core deletes saved spells of another
-    // class. It has to be this hook: it comes before the action bars load, and they drop buttons of
-    // unknown spells. addSpell and not learnSpell, which would teach a talent to one spec only.
+    // The self-heal, the threat switch and the taunt are taught at each load and never saved: the core
+    // deletes saved spells of another class. It has to be this hook: it comes before the action bars
+    // load, and they drop buttons of unknown spells. addSpell and not learnSpell, which would teach a talent to one spec only.
     void OnPlayerLoadFromDB(Player* player) override
     {
         if (HasSelfHeal(player))
             player->addSpell(SELF_HEAL_SPELL, SPEC_MASK_ALL, true, true);
+
+        if (THREAT_SWITCH && IsMe(player))
+            player->addSpell(THREAT_SWITCH, SPEC_MASK_ALL, true, true);
+
+        if (SHAMAN_TAUNT && IsMe(player) && player->getClass() == CLASS_SHAMAN)
+            player->addSpell(SHAMAN_TAUNT, SPEC_MASK_ALL, true, true);
     }
 
     // Bonuses at each login; they aren't saved to the character
@@ -462,7 +522,7 @@ public:
         if (!IsMe(player))
             return;
 
-        ReduceThreat(player);
+        ScaleThreat(player);
 
         uint32& timer = State(player).timer;
         timer += diff;
@@ -586,12 +646,11 @@ public:
     }
 
 private:
-    // The core has no hook for threat, so take most of what was gained since the last look back off.
+    // The core has no hook for threat, so scale what was gained since the last look.
     // At every update: players are updated before the creatures, which choose their targets after this.
-    static void ReduceThreat(Player* player)
+    static void ScaleThreat(Player* player)
     {
-        if (CASTER_THREAT >= 1.0f || !IsMyCaster(player))
-            return;
+        float const mult = THREAT_SWITCH && player->HasAura(THREAT_SWITCH) ? THREAT_ON : THREAT_OFF;
 
         std::unordered_map<ObjectGuid, float>& seen = State(player).threat;
         std::unordered_map<ObjectGuid, float> now;
@@ -602,7 +661,7 @@ private:
             float const before = last != seen.end() ? last->second : 0.0f;
             if (threat > before)
             {
-                float const wanted = before + (threat - before) * CASTER_THREAT;
+                float const wanted = before + (threat - before) * mult;
                 ref->ScaleThreat(wanted / threat);
                 threat = ref->GetThreat();
             }
@@ -682,9 +741,10 @@ private:
     }
 
     // The stat multiplier that should be in place: from buffs, times ours
-    static float WantedStatPct(Player const* player, uint8 stat)
+    static float WantedStatPct(Player* player, uint8 stat)
     {
-        return STATS_MULT * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_TOTAL_STAT_PERCENTAGE, [stat](AuraEffect const* aurEff)
+        float const mult = stat == STAT_SPIRIT && State(player).healer ? HEALER_MANA : STATS_MULT;
+        return mult * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_TOTAL_STAT_PERCENTAGE, [stat](AuraEffect const* aurEff)
         {
             return aurEff->GetMiscValue() == stat || aurEff->GetMiscValue() == -1;
         });
@@ -694,7 +754,7 @@ private:
     // changes, the core resets it, and ApplyBonuses restores it only within a second (at login it
     // isn't there yet either). Without this correction, maximum health and mana would drop by half
     // and current health would be cut to fit.
-    static float MissingStat(Player const* player, Stats stat)
+    static float MissingStat(Player* player, Stats stat)
     {
         float const current = player->GetPctModifierValue(UnitMods(UNIT_MOD_STAT_START + uint8(stat)), TOTAL_PCT);
         return current > 0.0f ? player->GetStat(stat) * (WantedStatPct(player, stat) / current - 1.0f) : 0.0f;
@@ -709,6 +769,8 @@ private:
     // Checked once a second: the core recalculates the multipliers when buffs or gear change.
     void ApplyBonuses(Player* player)
     {
+        State(player).healer = IsHealer(player);
+
         for (uint8 i = STAT_STRENGTH; i < MAX_STATS; ++i)
             if (SetTotalPct(player, UnitMods(UNIT_MOD_STAT_START + i), WantedStatPct(player, i)))
                 player->UpdateStatBuffMod(Stats(i));
@@ -744,7 +806,10 @@ private:
 
         float& extra = State(player).extraArmor;
         float const natural = std::max(0.0f, player->GetFlatModifierValue(UNIT_MOD_ARMOR, BASE_VALUE) - extra);
-        float const wanted = std::round(natural * (TankArmorFactor(player) - 1.0f));
+        // Bear and moonkin forms and armor talents multiply this value too (dire bear by 4.7). The two don't
+        // add up: whichever gives more counts.
+        float const ownPct = std::max(1.0f, player->GetPctModifierValue(UNIT_MOD_ARMOR, BASE_PCT));
+        float const wanted = std::round(natural * (std::max(1.0f, TankArmorFactor(player) / ownPct) - 1.0f));
         if (std::fabs(wanted - extra) < 0.5f)
             return;
 
@@ -874,8 +939,17 @@ private:
         {
             return aurEff->GetAmount() > 0 && aurEff->GetMiscValue() == POWER_MANA; // drinks too
         });
-        int32 const natural = PlayerManaRegen::FromGear(player) - extra + auras;
-        int32 const wanted = int32(std::max(0, natural) * (MANA_REGEN_MULT - 1.0f));
+        // Classic's and TBC's Mana Spring and Classic's Mana Tide give mana in ticks instead, to the whole
+        // party from one aura, so add mine here: 4 mana every 2 s = 10 per 5 s. The later Mana Tide gives
+        // a share of maximum mana, which has already grown with intellect.
+        int32 totems = 0;
+        for (AuraEffect const* aurEff : player->GetAuraEffectsByType(SPELL_AURA_PERIODIC_ENERGIZE))
+            if (aurEff->GetAmount() > 0 && aurEff->GetMiscValue() == POWER_MANA && aurEff->GetAmplitude() > 0)
+                if (Unit const* caster = aurEff->GetCaster(); caster && caster->IsTotem())
+                    totems += aurEff->GetAmount() * 5000 / aurEff->GetAmplitude();
+
+        int32 const natural = PlayerManaRegen::FromGear(player) - extra + auras + totems;
+        int32 const wanted = int32(std::max(0, natural) * ((State(player).healer ? HEALER_MANA : MANA_REGEN_MULT) - 1.0f));
         if (wanted == extra)
             return;
 

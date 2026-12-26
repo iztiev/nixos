@@ -91,7 +91,9 @@
   services.azeroth-server = {
     enable = true;
     address = "192.168.100.100";   # played from Windows, which is not in the mesh VPN
-    characters = [ "iztiev" "izzy" ];
+    characters = [
+      "iztiev" "izzy" "izzysh" "izzyw" "izzyp" "izzydk" "izzydr" "izzyh" "izzypa" "izzyr"
+    ];
     # About 150 bots per faction for every ten levels or so; the module's
     # default is 500. The rest follows the count.
     settings = {

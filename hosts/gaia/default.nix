@@ -90,7 +90,7 @@
   # Installed by hand after a rebuild: azeroth setup, in tmux
   services.azeroth-server = {
     enable = true;
-    address = "100.64.0.7";   # gaia in the mesh VPN (hosts/anthea)
+    address = "192.168.100.100";   # played from Windows, which is not in the mesh VPN
     characters = [ "iztiev" "izzy" ];
     # About 150 bots per faction for every ten levels or so; the module's
     # default is 500. The rest follows the count.
@@ -101,6 +101,9 @@
       DB_BUFFER_POOL_INSTANCES = "4";
     };
   };
+
+  # Login and world, for the home network. Not forwarded on the router.
+  networking.firewall.allowedTCPPorts = [ 3724 8085 ];
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): gaia.ts.iztiev.dev ──
   # A server: reaches the other servers, and iztiev's machines reach it

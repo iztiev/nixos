@@ -35,9 +35,11 @@
 # user manager: at shutdown the server stops first (bots need up to 2 minutes
 # to save) and only then the user manager with the containers and Podman.
 #
-# Network: 3724 (login) and 8085 (world), reachable over the mesh VPN only
-# (tailscale0 is trusted, nothing is opened in the firewall). MySQL is on
-# 127.0.0.1. In the client: set realmlist <host>.ts.iztiev.dev
+# Network: 3724 (login) and 8085 (world). Nothing is opened in the firewall
+# here: the host opens them for the home network, while the mesh VPN needs
+# nothing (tailscale0 is trusted). The login server sends every client on to
+# `address`, so clients must be able to reach that one. MySQL is on 127.0.0.1.
+# In the client: set realmlist <address>
 #
 # Secret, in secrets/hosts/<host>.yaml: azeroth-db-password, letters and digits
 # only (it ends up in shell, SQL and ;-separated strings). MySQL keeps the one
@@ -188,8 +190,8 @@ in
 
     address = lib.mkOption {
       type = lib.types.str;
-      example = "100.64.0.7";
-      description = "This host's IPv4 in the mesh VPN: the world server's address, as given to the client.";
+      example = "192.168.100.100";
+      description = "This host's IPv4 that the clients can reach: the world server's address, as given to them.";
     };
 
     characters = lib.mkOption {

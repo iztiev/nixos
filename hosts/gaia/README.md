@@ -53,8 +53,8 @@ NixOS firewall: open them in `networking.firewall.allowedTCPPorts` in `hosts/gai
 
 ## WoW server
 
-A private 3.3.5a server with bots (`modules/nixos/services/azeroth-server.nix`), only over the mesh
-VPN: `set realmlist gaia.ts.iztiev.dev` in the client. It starts and stops with gaia. The project's
+A private 3.3.5a server with bots (`modules/nixos/services/azeroth-server.nix`), on the home
+network: `set realmlist 192.168.100.100` in the client. It starts and stops with gaia. The project's
 clone is `~/azeroth`; `nixos-rebuild` never compiles or restarts it.
 
 ```bash

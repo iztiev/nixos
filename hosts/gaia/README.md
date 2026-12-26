@@ -58,7 +58,8 @@ network: `set realmlist 192.168.100.100` in the client. It starts and stops with
 clone is `~/azeroth`; `nixos-rebuild` never compiles or restarts it.
 
 ```bash
-azeroth setup                # in tmux: install, or apply changed settings/characters (compiles)
+wow                          # tmux session for the commands below: attach, or create it
+azeroth setup                # in there: install, or apply changed settings/characters (compiles)
 azeroth start                # stop, status, logs
 azeroth console              # account create <login> <password>; leave with Ctrl-P Ctrl-Q
 azeroth backup               # also daily at 04:30, the last 14 in ~/azeroth/backups

@@ -13,6 +13,7 @@
 #                           more, so in tmux. Only by hand: nixos-rebuild
 #                           never compiles or restarts the server.
 #   azeroth start | stop | status | logs | console
+#   wow                     the tmux session "wow" for these: attach, or create it
 #   azeroth backup | restore <file>
 #   azeroth addons          the client's addons, client-dist/client-addons.zip
 # Never `docker compose down -v` in there: it deletes the characters.
@@ -183,6 +184,22 @@ let
       esac
     '';
   };
+
+  # Like multiclaude (home-manager/ai): the session survives a disconnect
+  wow = pkgs.writeShellApplication {
+    name = "wow";
+    runtimeInputs = [ pkgs.tmux ];
+    text = ''
+      if ! tmux has-session -t "=wow" 2>/dev/null; then
+        tmux new-session -d -s wow -c "$HOME"
+      fi
+      if [ -n "''${TMUX:-}" ]; then
+        exec tmux switch-client -t "=wow"
+      else
+        exec tmux attach-session -t "=wow"
+      fi
+    '';
+  };
 in
 {
   options.services.azeroth-server = {
@@ -281,7 +298,7 @@ in
 
     services.podman-custom.pruneFilters = [ "label!=${projectLabel}" ];
 
-    environment.systemPackages = [ azeroth ];
+    environment.systemPackages = [ azeroth wow ];
 
     systemd.services.azeroth-server = {
       description = "WoW server (AzerothCore)";

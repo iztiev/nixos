@@ -1,6 +1,7 @@
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "Group.h"
+#include "Item.h"
 #include "LootMgr.h"
 #include "Map.h"
 #include "Player.h"
@@ -9,6 +10,8 @@
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "SpellScript.h"
 #include "ThreatManager.h"
 #include "Util.h"
 #include "World.h"
@@ -38,7 +41,7 @@ constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, and what I heal my pet for: x3
-constexpr float HEAL_DONE      = 1.5f;  // healing I do to others: x1.5
+constexpr float HEAL_DONE      = 1.5f;  // healing I do to others, my totems' too: x1.5
 constexpr int32 POTION_MANA    = 3;     // mana from potions: x3 (health from them goes by HEAL_TAKEN)
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
@@ -98,6 +101,13 @@ constexpr uint32 SHAMAN_TAUNT    = 56222;
 // returns part of their mana.
 constexpr uint32 SHAMAN_TOTEM_SPELLS[] = { 66842, 36936 };
 
+// Attack power that each rank of my Windfury Weapon adds to its extra attacks: four times the
+// tooltip's. See spell_dd_windfury_weapon
+constexpr float WINDFURY_MULT    = 4.0f;
+// Ranks 1 and 2 would still give little (13 and 34), so they give this much: damage per second of
+// weapon speed. Rank 3 is at 71 on its own.
+constexpr float WINDFURY_LOW_RANKS[] = { 34.0f, 46.0f };
+
 // What counts as control
 constexpr AuraType CONTROL_AURAS[] =
 {
@@ -143,6 +153,22 @@ static bool IsMe(Unit const* unit)
 
     return std::any_of(std::begin(CHAR_NAMES), std::end(CHAR_NAMES),
         [unit](std::string_view name) { return StringEqualI(unit->GetName(), name); });
+}
+
+// Which of the two units in a heal is one of my characters. A totem counts as its owner: the core
+// names it as the healer, not the shaman.
+static Unit* MyCharacter(Unit* first, Unit* second)
+{
+    for (Unit* unit : { first, second })
+        if (IsMe(unit))
+            return unit;
+
+    for (Unit* unit : { first, second })
+        if (unit && unit->IsTotem())
+            if (Unit* owner = unit->GetOwner(); IsMe(owner))
+                return owner;
+
+    return nullptr;
 }
 
 // The characters that get TANK_ARMOR and STEADY_CASTING
@@ -388,7 +414,7 @@ public:
             return;
         }
 
-        Unit* me = IsMe(first) ? first : IsMe(second) ? second : nullptr;
+        Unit* me = MyCharacter(first, second);
         if (!me)
             return;
 
@@ -430,7 +456,7 @@ public:
         if (spellInfo && (spellInfo->HasAura(SPELL_AURA_PERIODIC_HEAL) || spellInfo->HasAura(SPELL_AURA_OBS_MOD_HEALTH))
             && !IsMyAttack(attacker, target) && !IsHostileHitOnMe(attacker, target, spellInfo))
         {
-            if (Unit* me = IsMe(target) ? target : IsMe(attacker) ? attacker : nullptr)
+            if (Unit* me = MyCharacter(target, attacker))
                 State(me->ToPlayer()).healTick = true;
             return;
         }
@@ -1190,8 +1216,88 @@ private:
     }
 };
 
+// 33757 - Windfury Weapon (Passive), instead of the core's spell_sha_windfury_weapon (windfury.sql
+// swaps them), for everyone. The core's always takes rank 1 and adds its attack power as plain damage
+// per second of weapon speed; this one takes the rank on the weapon and 14 attack power as 1.
+class spell_dd_windfury_weapon : public AuraScript
+{
+    PrepareAuraScript(spell_dd_windfury_weapon);
+
+    static constexpr uint32 WEAPON_R1 = 8232;
+    static constexpr uint32 ATTACK_MH = 25504;
+    static constexpr uint32 ATTACK_OH = 33750;
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ WEAPON_R1, ATTACK_MH, ATTACK_OH });
+    }
+
+    Item* GetWeapon(Player* player) const
+    {
+        Item* item = player ? player->GetItemByGuid(GetAura()->GetCastItemGUID()) : nullptr;
+        return item && item->IsEquipped() ? item : nullptr;
+    }
+
+    bool CheckProc(ProcEventInfo& eventInfo)
+    {
+        Item* item = GetWeapon(eventInfo.GetActor()->ToPlayer());
+        if (!item)
+            return false;
+
+        switch (Player::GetAttackBySlot(item->GetSlot()))
+        {
+            case BASE_ATTACK: return eventInfo.GetTypeMask() & PROC_FLAG_DONE_MAINHAND_ATTACK;
+            case OFF_ATTACK:  return eventInfo.GetTypeMask() & PROC_FLAG_DONE_OFFHAND_ATTACK;
+            default:          return false;
+        }
+    }
+
+    void HandleProc(AuraEffect const* aurEff, ProcEventInfo& eventInfo)
+    {
+        PreventDefaultAction();
+
+        Player* player = eventInfo.GetActor()->ToPlayer();
+        Unit* target = eventInfo.GetActionTarget();
+        Item* item = GetWeapon(player);
+        if (!item || !target)
+            return;
+
+        bool const mainHand = item->GetSlot() == EQUIPMENT_SLOT_MAINHAND;
+        float const seconds = player->GetAttackTime(mainHand ? BASE_ATTACK : OFF_ATTACK) / 1000.0f;
+        int32 const bonus = int32(std::round(DamagePerSecond(player, item) * seconds));
+
+        for (uint8 i = 0; i < 2; ++i)
+            player->CastCustomSpell(mainHand ? ATTACK_MH : ATTACK_OH, SPELLVALUE_BASE_POINT0, bonus, target, true, item, aurEff);
+    }
+
+    // By the rank whose enchantment is on the weapon
+    static float DamagePerSecond(Player* player, Item* item)
+    {
+        uint32 const enchant = item->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT);
+        std::size_t index = 0;
+        for (SpellInfo const* rank = sSpellMgr->GetSpellInfo(WEAPON_R1); rank; rank = rank->GetNextRankSpell(), ++index)
+        {
+            if (uint32(rank->Effects[EFFECT_0].MiscValue) != enchant)
+                continue;
+
+            float const damage = rank->Effects[EFFECT_1].CalcValue(player) / 14.0f;
+            if (!IsMe(player))
+                return damage;
+            return std::max(damage * WINDFURY_MULT, index < std::size(WINDFURY_LOW_RANKS) ? WINDFURY_LOW_RANKS[index] : 0.0f);
+        }
+        return 0.0f;
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(spell_dd_windfury_weapon::CheckProc);
+        OnEffectProc += AuraEffectProcFn(spell_dd_windfury_weapon::HandleProc, EFFECT_0, SPELL_AURA_DUMMY);
+    }
+};
+
 void Addmod_double_damageScripts()
 {
+    RegisterSpellScript(spell_dd_windfury_weapon);
     new DoubleDamageUnitScript();
     new DoubleDamagePlayerScript();
     new DoubleDamageSpellScript();

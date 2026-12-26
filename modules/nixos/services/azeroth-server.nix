@@ -150,6 +150,7 @@ let
         install -m 0644 ${composePodman} docker-compose.podman.yml
         # Not cp -a: directories from the Nix store are read-only
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp
+        install -Dm 0644 ${./azeroth/windfury.sql} modules/mod-double-damage/data/sql/db-world/mod_double_damage_windfury.sql
         write_env
         ./setup.sh
         touch .installed

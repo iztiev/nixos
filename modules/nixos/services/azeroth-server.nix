@@ -1,0 +1,311 @@
+# A private WoW 3.3.5a server (AzerothCore with playerbots), on gaia: one
+# player, the rest of the world is bots.
+#
+# Built and configured by the scripts of
+# https://github.com/lathcf/azerothcore-playerbots-docker-automated, in a
+# clone at ~/azeroth (rev below). Nix brings what surrounds them: the
+# `azeroth` command, the settings (.env), our game module
+# (azeroth/mod.cpp), start and stop, the daily backup. The clone and
+# the container volumes are mutable state, outside Nix.
+#
+#   azeroth setup           install, or apply a change made here (new rev,
+#                           settings, characters): compiles for an hour or
+#                           more, so in tmux. Only by hand: nixos-rebuild
+#                           never compiles or restarts the server.
+#   azeroth start | stop | status | logs | console
+#   azeroth backup | restore <file>
+#   azeroth addons          the client's addons, client-dist/client-addons.zip
+# Never `docker compose down -v` in there: it deletes the characters.
+#
+# Rootless Podman, though the scripts are written for Docker. What it takes:
+#   userns keep-id      containers' user 1000 is iztiev, so the container and
+#                       the scripts both write env/dist/etc and logs. MySQL
+#                       stays in the default mapping, on its own volume.
+#   PODMAN_USERNS       the same for the scripts' `docker run ... chown`
+#   AC_GID (patched in) iztiev's group is 100, taken in the Ubuntu image
+#   COMPOSE_PARALLEL_LIMIT=1  else each image compiles the server at once
+#   build-jobs.patch    8 compiler processes instead of nproc + 1 = 17, for
+#                       32 GB without disk swap. Limiting the CPUs doesn't
+#                       help: containers reset an inherited CPU affinity.
+#   pruneFilters        podman-prune would delete the finished one-shot
+#                       containers with their images, and the next start would
+#                       have to compile them again
+#
+# The start/stop unit is a system one, running as iztiev, ordered after his
+# user manager: at shutdown the server stops first (bots need up to 2 minutes
+# to save) and only then the user manager with the containers and Podman.
+#
+# Network: 3724 (login) and 8085 (world), reachable over the mesh VPN only
+# (tailscale0 is trusted, nothing is opened in the firewall). MySQL is on
+# 127.0.0.1. In the client: set realmlist <host>.ts.iztiev.dev
+#
+# Secret, in secrets/hosts/<host>.yaml: azeroth-db-password, letters and digits
+# only (it ends up in shell, SQL and ;-separated strings). MySQL keeps the one
+# it was created with: changing the secret later breaks the connection.
+{ config, lib, pkgs, ... }:
+let
+  cfg = config.services.azeroth-server;
+  user = "iztiev";
+  uid = "1000";
+  root = "/home/${user}/azeroth";
+  hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
+
+  repo = "https://github.com/lathcf/azerothcore-playerbots-docker-automated";
+  rev = "0dad07ce3e762a93040cee04e7ceb847d89be52e";   # 2026-12-22
+
+  # The compose project is named after its directory, azerothcore-wotlk
+  projectLabel = "com.docker.compose.project=azerothcore-wotlk";
+
+  placeholder = ''"@characters@"'';
+  moduleSource = builtins.readFile ./azeroth/mod.cpp;
+  gameModule = pkgs.writeText "mod.cpp" (builtins.replaceStrings
+    [ placeholder ]
+    [ (lib.concatMapStringsSep ", " (c: ''"${c}"'') cfg.characters) ]
+    moduleSource);
+
+  keepId = { userns_mode = "keep-id:uid=1000,gid=1000"; };
+  composePodman = (pkgs.formats.yaml { }).generate "docker-compose.podman.yml" {
+    services = {
+      ac-db-import = keepId;
+      ac-client-data-init = keepId;
+      ac-authserver = keepId;
+      ac-worldserver = keepId // { cpus = 8; };   # the rest is for other work
+    };
+  };
+
+  # `docker` is Podman here even inside a dev shell that brings real Docker
+  dockerShim = pkgs.writeShellScriptBin "docker" ''exec podman "$@"'';
+
+  azeroth = pkgs.writeShellApplication {
+    name = "azeroth";
+    runtimeInputs = [ dockerShim config.virtualisation.podman.package ] ++ (with pkgs; [
+      docker-compose bash git gawk gnused gnugrep coreutils findutils gnutar gzip
+      iproute2 hostname openssl curl unzip zip p7zip
+    ]);
+    text = ''
+      root=${root}
+      ac=$root/azerothcore-wotlk
+      if [ "$(id -un)" != ${user} ]; then echo "Run as ${user}." >&2; exit 1; fi
+
+      export PATH="/run/wrappers/bin:$PATH"   # newuidmap
+      export XDG_RUNTIME_DIR=/run/user/${uid}
+      export DOCKER_HOST=unix:///run/user/${uid}/podman/podman.sock
+      export PODMAN_COMPOSE_PROVIDER=${lib.getExe pkgs.docker-compose}
+      export PODMAN_COMPOSE_WARNING_LOGS=false
+      export PODMAN_USERNS=keep-id:uid=1000,gid=1000
+      export COMPOSE_PARALLEL_LIMIT=1
+      export AC_GID=1000
+
+      installed() { [ -f "$root/.installed" ]; }
+      need_installed() { installed || { echo "Not installed: azeroth setup" >&2; exit 1; }; }
+
+      # .env: the project's example with our values over it
+      write_env() {
+        local line key
+        install -m 0600 .env.example .env
+        while IFS= read -r line; do
+          [ -n "$line" ] || continue
+          key=''${line%%=*}
+          sed -i "/^$key=/d" .env
+          printf '%s\n' "$line" >> .env
+        done < ${config.sops.templates."azeroth.env".path}
+      }
+
+      setup() {
+        [ -d "$root/.git" ] || git clone ${repo} "$root"
+        cd "$root"
+        git cat-file -e ${rev} 2>/dev/null || git fetch origin ${rev}
+        # The two scripts we patch, back to their originals and patched again
+        git checkout -q -- setup.sh update.sh
+        git checkout -q --detach ${rev}
+        git apply ${./azeroth/scripts.patch}
+        # Applied by setup.sh itself, with the project's own core patches
+        install -m 0644 ${./azeroth/build-jobs.patch} patches/9000-build-jobs.patch
+        install -m 0644 ${composePodman} docker-compose.podman.yml
+        # Not cp -a: directories from the Nix store are read-only
+        install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp
+        write_env
+        ./setup.sh
+        touch .installed
+      }
+
+      case "''${1:-}" in
+        setup) setup ;;
+        start)
+          need_installed
+          cd "$ac"
+          docker compose up -d --no-build   # missing images: an error, not a compilation
+          ;;
+        stop)
+          need_installed
+          "$root/stop.sh"
+          ;;
+        backup)
+          need_installed
+          umask 077
+          "$root/backup.sh"
+          ;;
+        restore)
+          need_installed
+          exec "$root/restore.sh" "''${@:2}"
+          ;;
+        addons)
+          cd "$root"
+          exec ./fetch-client-addons.sh
+          ;;
+        status) cd "$ac"; exec docker compose ps -a ;;
+        logs) cd "$ac"; exec docker compose logs -f --tail 200 ac-worldserver ;;
+        console)
+          echo "Leave with Ctrl-P Ctrl-Q; Ctrl-C stops the server."
+          exec docker attach ac-worldserver
+          ;;
+        *)
+          echo "azeroth setup | start | stop | status | logs | console | backup | restore <file> | addons" >&2
+          exit 1
+          ;;
+      esac
+    '';
+  };
+in
+{
+  options.services.azeroth-server = {
+    enable = lib.mkEnableOption "the private WoW 3.3.5a server (AzerothCore with playerbots)";
+
+    address = lib.mkOption {
+      type = lib.types.str;
+      example = "100.64.0.7";
+      description = "This host's IPv4 in the mesh VPN: the world server's address, as given to the client.";
+    };
+
+    characters = lib.mkOption {
+      type = lib.types.nonEmptyListOf (lib.types.strMatching "[A-Za-z]{2,12}");
+      example = [ "iztiev" ];
+      description = ''
+        Characters that get the bonuses of azeroth/mod.cpp, in any
+        case. Compiled in: a change needs `azeroth setup`.
+      '';
+    };
+
+    settings = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = { MAX_RANDOM_BOTS = "500"; };
+      description = "Changes to the project's .env.example. Applied by `azeroth setup`.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.services.podman-custom.enable;
+        message = "services.azeroth-server runs on services.podman-custom.";
+      }
+      {
+        assertion = lib.hasInfix placeholder moduleSource;
+        message = "azeroth/mod.cpp: no ${placeholder} to put the characters in.";
+      }
+    ];
+
+    services.azeroth-server.settings = lib.mapAttrs (_: lib.mkDefault) {
+      SERVER_TZ = "Asia/Almaty";
+      LAN_IP = cfg.address;
+      PUBLIC_REALM_ADDRESS = "";
+      COMPOSE_FILE = "docker-compose.yml:docker-compose.override.yml:../docker-compose.podman.yml";
+
+      MAX_RANDOM_BOTS = "500";
+      MAP_UPDATE_THREADS = "4";
+      PRELOAD_MAP_GRIDS = "0";          # 1 takes about 9 GB of RAM at start
+      DB_BUFFER_POOL_SIZE = "2G";
+      DB_BUFFER_POOL_INSTANCES = "2";
+      DB_IO_CAPACITY = "2000";          # NVMe
+      DB_IO_CAPACITY_MAX = "4000";
+
+      # For everyone, bots included. The player's own x5 for looted and quest
+      # money (outside dungeons and raids), x5 reputation and x3 honor are in
+      # mod.cpp.
+      XP_KILL_RATE = "1.5";
+      XP_QUEST_RATE = "1.5";
+      XP_EXPLORE_RATE = "1.5";
+      XP_PET_RATE = "1.5";
+      REST_INGAME_RATE = "1.5";
+      REST_OFFLINE_TAVERN_RATE = "1.5";
+      REST_OFFLINE_WILDERNESS_RATE = "1.5";
+      MONEY_DROP_RATE = "1";
+      REPUTATION_RATE = "1";
+      HONOR_RATE = "1";
+
+      IP_ENABLE = "1";
+      ERATALENTS_ENABLE = "1";
+      IP_MANUAL_ERA_ADVANCE = "1";
+      RAIDROSTER_ENABLE = "1";          # a fixed set of bots for raids
+
+      WGBOTS_ENABLE = "0";              # no PvP
+      ARENAROSTER_ENABLE = "0";
+      CHATTER_ENABLE = "0";
+      LORE_ENABLE = "0";
+      WEBREG_ADMIN_PASS = "";           # empty: no registration site
+      BACKUP_CRON = "0";                # azeroth-backup.timer instead
+      BACKUP_KEEP = "14";
+    };
+
+    sops.secrets.azeroth-db-password = {
+      sopsFile = hostSecrets;
+      owner = user;
+      mode = "0400";
+    };
+    sops.templates."azeroth.env" = {
+      owner = user;
+      mode = "0400";
+      content = lib.concatLines (
+        lib.mapAttrsToList (k: v: "${k}=${v}") cfg.settings
+        ++ [ "DOCKER_DB_ROOT_PASSWORD=${config.sops.placeholder.azeroth-db-password}" ]
+      );
+    };
+
+    services.podman-custom.pruneFilters = [ "label!=${projectLabel}" ];
+
+    environment.systemPackages = [ azeroth ];
+
+    systemd.services.azeroth-server = {
+      description = "WoW server (AzerothCore)";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "user@${uid}.service" ];
+      after = [ "user@${uid}.service" ];
+      # A rebuild must not stop the game
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        User = user;
+        # Not installed yet: nothing to do, but active, so that a server
+        # installed later is stopped properly at shutdown
+        ExecStart = pkgs.writeShellScript "azeroth-start" ''
+          [ -f ${root}/.installed ] || exit 0
+          exec ${lib.getExe azeroth} start
+        '';
+        ExecStop = pkgs.writeShellScript "azeroth-stop" ''
+          [ -f ${root}/.installed ] || exit 0
+          exec ${lib.getExe azeroth} stop
+        '';
+        TimeoutStartSec = "15min";
+        TimeoutStopSec = "4min";
+      };
+    };
+
+    systemd.services.azeroth-backup = {
+      description = "Back up the WoW server's databases";
+      after = [ "azeroth-server.service" ];
+      unitConfig.ConditionPathExists = "${root}/.installed";
+      serviceConfig = {
+        Type = "oneshot";
+        User = user;
+        ExecStart = "${lib.getExe azeroth} backup";
+      };
+    };
+    # Not Persistent: right after boot the database isn't up yet
+    systemd.timers.azeroth-backup = {
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnCalendar = "04:30";
+    };
+  };
+}

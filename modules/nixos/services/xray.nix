@@ -78,20 +78,12 @@ in
               "tag": "proxy",
               "protocol": "vless",
               "settings": {
-                "vnext": [
-                  {
-                    "address": "${config.sops.placeholder.vless-address}",
-                    "port": ${config.sops.placeholder.vless-port},
-                    "users": [
-                      {
-                        "id": "${config.sops.placeholder.vless-id}",
-                        "encryption": "none",
-                        "flow": "xtls-rprx-vision",
-                        "email": "${config.sops.placeholder.vless-email}"
-                      }
-                    ]
-                  }
-                ]
+                "address": "${config.sops.placeholder.vless-address}",
+                "port": ${config.sops.placeholder.vless-port},
+                "id": "${config.sops.placeholder.vless-id}",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
+                "email": "${config.sops.placeholder.vless-email}"
               },
               "streamSettings": {
                 "network": "tcp",

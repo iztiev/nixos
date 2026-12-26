@@ -1,0 +1,35 @@
+diff --git a/setup.sh b/setup.sh
+index 17229fc..472d151 100755
+--- a/setup.sh
++++ b/setup.sh
+@@ -30,7 +30,7 @@ MODULES=(
+ )
+ 
+ # Modules we author and ship from THIS repo (copied in, not git-cloned). Kept by the reconcile.
+-LOCAL_MODULES=( "mod-playerbot-chatter" "mod-raid-roster" "mod-ahbot-price" "mod-wintergrasp-bots" "mod-arena-roster" "mod-battleground-bots" "mod-enchanter-npc" "mod-ah-bot-plus" "mod-console-tools" )
++LOCAL_MODULES=( "mod-playerbot-chatter" "mod-raid-roster" "mod-ahbot-price" "mod-wintergrasp-bots" "mod-arena-roster" "mod-battleground-bots" "mod-enchanter-npc" "mod-ah-bot-plus" "mod-console-tools" "mod-double-damage" )
+ 
+ # Optional commit pins (repo-pins.txt): freeze the fork and/or a module at a known-good commit
+ # instead of its branch tip — used to hold a stable upstream when the latest HEAD is broken.
+@@ -251,7 +251,7 @@ cp "$ROOT/.env" "$AC_DIR/.env"
+ # (addgroup --gid <GID>), so it must NOT be 0 — GID 0 collides with the root group and the
+ # build fails with "The GID '0' is already in use". When setup runs as root (common in an
+ # LXC), fall back to 1000 and make the bind-mounted dirs writable by it. Override via AC_UID.
+-HOST_UID="$(id -u)"; HOST_GID="$(id -g)"
++HOST_UID="$(id -u)"; HOST_GID="${AC_GID:-$(id -g)}"
+ if [[ "$HOST_UID" -eq 0 ]]; then
+   HOST_UID="${AC_UID:-1000}"; HOST_GID="${AC_GID:-1000}"
+   echo "    Running as root -> container will use UID/GID ${HOST_UID}/${HOST_GID} (GID 0 can't be used)."
+diff --git a/update.sh b/update.sh
+index 2808b6c..f866730 100755
+--- a/update.sh
++++ b/update.sh
+@@ -90,7 +90,7 @@ apply_patches
+ 
+ # Re-sync in-repo modules so source edits land before rebuild (same list as setup.sh's
+ # LOCAL_MODULES — a module missing here rebuilds from a stale copy after every update).
+-for lm in mod-playerbot-chatter mod-raid-roster mod-ahbot-price mod-wintergrasp-bots mod-arena-roster mod-battleground-bots mod-enchanter-npc mod-ah-bot-plus mod-console-tools; do
++for lm in mod-playerbot-chatter mod-raid-roster mod-ahbot-price mod-wintergrasp-bots mod-arena-roster mod-battleground-bots mod-enchanter-npc mod-ah-bot-plus mod-console-tools mod-double-damage; do
+   if [[ -d "$ROOT/modules/$lm" ]]; then
+     echo "==> Syncing local module: $lm"
+     rm -rf "$AC_DIR/modules/$lm"

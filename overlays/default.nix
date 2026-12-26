@@ -6,4 +6,8 @@ final: prev:
   in
   customPkgs // {
     #bitwarden-desktop = stable.bitwarden-desktop; # example how to use package from stable channel
+
+    # Unit tests need CARGO_BIN_EXE_cosmic-ctl, which Cargo doesn't set for
+    # them; drop this once nixpkgs fixes the package.
+    cosmic-ext-ctl = prev.cosmic-ext-ctl.overrideAttrs { doCheck = false; };
   }

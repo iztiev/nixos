@@ -34,6 +34,13 @@ in
       default = true;
       description = "Weekly, remove each user's unused images, containers and networks (not volumes).";
     };
+
+    pruneFilters = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "label!=com.docker.compose.project=myproject" ];
+      description = "Filters for the weekly prune (podman system prune --filter), e.g. to spare a project.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -80,7 +87,8 @@ in
       description = "Remove unused Podman images, containers and networks";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${podman}/bin/podman system prune --all --force";
+        ExecStart = "${podman}/bin/podman system prune --all --force"
+          + lib.concatMapStrings (f: " --filter ${f}") cfg.pruneFilters;
       };
     };
     systemd.user.timers.podman-prune = lib.mkIf cfg.autoPrune {

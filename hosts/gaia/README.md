@@ -51,6 +51,30 @@ Rootless Podman as iztiev; `docker` and `docker compose` are Podman
 with `restart: always` / `unless-stopped` come back after a reboot. Published ports go through the
 NixOS firewall: open them in `networking.firewall.allowedTCPPorts` in `hosts/gaia/default.nix`.
 
+## WoW server
+
+A private 3.3.5a server with bots (`modules/nixos/services/azeroth-server.nix`), only over the mesh
+VPN: `set realmlist gaia.ts.iztiev.dev` in the client. It starts and stops with gaia. The project's
+clone is `~/azeroth`; `nixos-rebuild` never compiles or restarts it.
+
+```bash
+azeroth setup                # in tmux: install, or apply changed settings/characters (compiles)
+azeroth start                # stop, status, logs
+azeroth console              # account create <login> <password>; leave with Ctrl-P Ctrl-Q
+azeroth backup               # also daily at 04:30, the last 14 in ~/azeroth/backups
+azeroth restore ~/azeroth/backups/acore-<date>.tar
+azeroth addons               # ~/azeroth/client-dist/client-addons.zip for the client
+```
+
+- **First setup:** the secret `azeroth-db-password` must be in `secrets/hosts/gaia.yaml` before the
+  rebuild. Don't interrupt the first start: it fills the bots' database.
+- **Bonuses** (`azeroth/mod.cpp`) go to the characters in `hosts/gaia/default.nix`, not to
+  bots; among them x5 looted and quest money outside dungeons and raids, x5 reputation, x3 honor,
+  x2 weapon and defense skill gains, all primary professions instead of two, and
+  for a warrior the shaman's Riptide as a self-heal.
+- **Never** `docker compose down -v` in there: it deletes the characters.
+- The backups are on gaia's own disk only, and contain the database password.
+
 ## Hardware notes (T2)
 
 - **Kernel:** the t2linux kernel (nixos-hardware `apple-t2`), built from nixpkgs-stable, so it

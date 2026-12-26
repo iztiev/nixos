@@ -11,5 +11,6 @@
     ./headscale-server.nix
     ./backup.nix
     ./tailnet.nix
+    ./azeroth-server.nix
   ];
 }

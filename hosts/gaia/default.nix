@@ -86,6 +86,14 @@
   services.podman-custom.enable = true;
   users.users.iztiev.linger = true;
 
+  # ── WoW server (modules/nixos/services/azeroth-server.nix) ──
+  # Installed by hand after a rebuild: azeroth setup, in tmux
+  services.azeroth-server = {
+    enable = true;
+    address = "100.64.0.7";   # gaia in the mesh VPN (hosts/anthea)
+    characters = [ "iztiev" ];
+  };
+
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): gaia.ts.iztiev.dev ──
   # A server: reaches the other servers, and iztiev's machines reach it
   services.tailnet = {

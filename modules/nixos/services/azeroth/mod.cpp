@@ -93,6 +93,11 @@ constexpr float THREAT_OFF       = 0.1f;
 // Taunt for the shaman, who has none: the death knight's Dark Command. 30 m, 8 s cooldown, free. 0 = off
 constexpr uint32 SHAMAN_TAUNT    = 56222;
 
+// Totem spells for the shaman from the first login; this server's trainers have them at 71 and 61.
+// Call of the Elements puts down all totems set on the totem bar, Totemic Recall takes them back and
+// returns part of their mana.
+constexpr uint32 SHAMAN_TOTEM_SPELLS[] = { 66842, 36936 };
+
 // What counts as control
 constexpr AuraType CONTROL_AURAS[] =
 {
@@ -461,6 +466,10 @@ public:
 
         if (SHAMAN_TAUNT && IsMe(player) && player->getClass() == CLASS_SHAMAN)
             player->addSpell(SHAMAN_TAUNT, SPEC_MASK_ALL, true, true);
+
+        if (IsMe(player) && player->getClass() == CLASS_SHAMAN)
+            for (uint32 spell : SHAMAN_TOTEM_SPELLS)
+                player->addSpell(spell, SPEC_MASK_ALL, true, true);
     }
 
     // Bonuses at each login; they aren't saved to the character

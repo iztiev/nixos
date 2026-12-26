@@ -69,7 +69,19 @@ let
       ac-db-import = keepId;
       ac-client-data-init = keepId;
       ac-authserver = keepId;
-      ac-worldserver = keepId // { cpus = 8; };   # the rest is for other work
+      ac-worldserver = keepId // {
+        cpus = 8;   # the rest is for other work
+        # Over worldserver.conf, for settings the project's .env doesn't have.
+        # Gear doesn't wear out, for anyone.
+        environment = {
+          AC_DURABILITY_LOSS_ON_DEATH = "0";
+          AC_DURABILITY_LOSS_ON_SPIRIT_RESURRECT = "0";
+          AC_DURABILITY_LOSS_CHANCE_DAMAGE = "0";
+          AC_DURABILITY_LOSS_CHANCE_ABSORB = "0";
+          AC_DURABILITY_LOSS_CHANCE_PARRY = "0";
+          AC_DURABILITY_LOSS_CHANCE_BLOCK = "0";
+        };
+      };
     };
   };
 

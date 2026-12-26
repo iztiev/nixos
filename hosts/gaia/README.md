@@ -70,8 +70,10 @@ azeroth addons               # ~/azeroth/client-dist/client-addons.zip for the c
   rebuild. Don't interrupt the first start: it fills the bots' database.
 - **Bonuses** (`azeroth/mod.cpp`) go to the characters in `hosts/gaia/default.nix`, not to
   bots; among them x5 looted and quest money outside dungeons and raids, x5 reputation, x3 honor,
-  x2 weapon and defense skill gains, all primary professions instead of two, and
-  for a warrior the shaman's Riptide as a self-heal.
+  x2 weapon and defense skill gains, a fishing point for every fish caught, all primary professions instead of two, x1.5
+  damage, half as long control effects outside dungeons and raids, and for a warrior
+  the shaman's Riptide as a self-heal.
+- Gear doesn't lose durability, for anyone.
 - **Never** `docker compose down -v` in there: it deletes the characters.
 - The backups are on gaia's own disk only, and contain the database password.
 

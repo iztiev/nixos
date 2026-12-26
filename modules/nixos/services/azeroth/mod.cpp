@@ -26,17 +26,19 @@ constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block
 constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts) and flat health from buffs
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
 constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs (except bonuses to a single school)
-constexpr float DAMAGE_DONE    = 1.0f;  // extra damage multiplier, 1 = off
+constexpr float DAMAGE_DONE    = 1.5f;  // all my damage, pets included, everywhere: x1.5; 1 = off
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive: x3
+constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
 constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only) and quest money, only outside dungeons and raids: x5
 constexpr float REPUTATION     = 5.0f;  // reputation from kills and quests, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
+constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged or parried
 
@@ -46,6 +48,25 @@ constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged o
 constexpr uint32 SELF_HEAL_SPELL = 61295; // Riptide, rank 1; 0 = off
 constexpr float SELF_HEAL_NOW  = 0.3f; // at once: 30% of maximum health
 constexpr float SELF_HEAL_TICK = 0.06f; // then every 3 s for 15 s: 6% of maximum health, 30% in total
+
+// What counts as control
+constexpr AuraType CONTROL_AURAS[] =
+{
+    SPELL_AURA_MOD_STUN,           // sleeps, incapacitates and freezes too
+    SPELL_AURA_MOD_FEAR,
+    SPELL_AURA_MOD_CONFUSE,        // polymorphs and disorients
+    SPELL_AURA_MOD_CHARM,
+    SPELL_AURA_AOE_CHARM,
+    SPELL_AURA_MOD_POSSESS,
+    SPELL_AURA_MOD_ROOT,
+    SPELL_AURA_MOD_DECREASE_SPEED, // slows
+    SPELL_AURA_MOD_SILENCE,
+    SPELL_AURA_MOD_PACIFY,
+    SPELL_AURA_MOD_PACIFY_SILENCE,
+    SPELL_AURA_MOD_DISARM,
+    SPELL_AURA_MOD_DISARM_OFFHAND,
+    SPELL_AURA_MOD_DISARM_RANGED
+};
 
 // How my armor works, by the attacker's level, so that upgrades stay worthwhile in every expansion.
 //   for100  this much armor gives 100%, stated for a level 83 attacker and scaled down for lower levels
@@ -254,6 +275,7 @@ public:
         PLAYERHOOK_ON_BEFORE_LOOT_MONEY,
         PLAYERHOOK_ON_GIVE_REPUTATION,
         PLAYERHOOK_ON_BEFORE_UPDATE_SKILL,
+        PLAYERHOOK_ON_UPDATE_FISHING_SKILL,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
         PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE
     }) { }
@@ -383,6 +405,17 @@ public:
         SkillLineEntry const* skill = sSkillLineStore.LookupEntry(skillId);
         if (skill && (skill->categoryId == SKILL_CATEGORY_WEAPON || skillId == SKILL_DEFENSE))
             value += std::min<uint32>(step * (SKILL_MULT - 1), max - 1 - value);
+    }
+
+    // Fishing: a certain gain (1000 of 1000) for each catch, instead of the core's chance, which falls
+    // as the skill grows. false = the core doesn't make its own attempt. chance < roll means junk.
+    bool OnPlayerUpdateFishingSkill(Player* player, int32 /*skill*/, int32 /*zoneSkill*/, int32 chance, int32 roll) override
+    {
+        if (!FISHING_ALWAYS || chance < roll || !IsMe(player))
+            return true;
+
+        player->UpdateSkillPro(SKILL_FISHING, 1000, sWorld->getIntConfig(CONFIG_SKILL_GAIN_GATHERING));
+        return false;
     }
 
     // Flat attack power bonuses
@@ -582,12 +615,37 @@ private:
     }
 };
 
-// The self-heal always lands on me, whoever is targeted
 class DoubleDamageSpellScript : public AllSpellScript
 {
 public:
-    DoubleDamageSpellScript() : AllSpellScript("DoubleDamageSpellScript", { ALLSPELLHOOK_ON_SPELL_CHECK_CAST }) { }
+    DoubleDamageSpellScript() : AllSpellScript("DoubleDamageSpellScript", {
+        ALLSPELLHOOK_ON_CALC_MAX_DURATION,
+        ALLSPELLHOOK_ON_SPELL_CHECK_CAST
+    }) { }
 
+    // Control effects on me. Called while the aura is being created, already with its owner.
+    // An effect that also does something else (e.g. damage over time) is shortened as a whole.
+    void OnCalcMaxDuration(Aura const* aura, int32& maxDuration) override
+    {
+        if (CONTROL_TAKEN == 1.0f || maxDuration <= 0 || !aura->GetOwner())
+            return;
+
+        Unit* target = aura->GetOwner()->ToUnit();
+        if (!IsMe(target) || aura->GetCasterGUID() == target->GetGUID())
+            return;
+
+        SpellInfo const* spellInfo = aura->GetSpellInfo();
+        if (spellInfo->IsPositive() // e.g. Hand of Protection, which stops attacks too
+            || std::none_of(std::begin(CONTROL_AURAS), std::end(CONTROL_AURAS),
+                [spellInfo](AuraType type) { return spellInfo->HasAura(type); }))
+            return;
+
+        Map* map = target->FindMap();
+        if (map && !map->IsDungeon()) // IsDungeon covers raids too
+            maxDuration = std::max(1, int32(maxDuration * CONTROL_TAKEN));
+    }
+
+    // The self-heal always lands on me, whoever is targeted
     void OnSpellCheckCast(Spell* spell, bool /*strict*/, SpellCastResult& /*res*/) override
     {
         if (spell->GetSpellInfo()->Id != SELF_HEAL_SPELL || !spell->GetCaster())

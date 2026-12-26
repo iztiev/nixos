@@ -26,10 +26,13 @@ constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
 constexpr float STATS_MULT     = 2.0f;  // strength, agility, stamina, intellect, spirit, buffs included: x2
 constexpr float ARMOR_MULT     = 2.0f;  // armor from gear and buffs: x2
 constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block, crit, haste and so on
-constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts) and flat health from buffs
+constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts), flat health from buffs, flat mana (gear and buffs)
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
-constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs (except bonuses to a single school)
-constexpr float DAMAGE_DONE    = 1.5f;  // all my damage, pets included, everywhere: x1.5; 1 = off
+constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs, bonuses to single schools too
+constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs and drinks (the part from spirit already grows with it)
+constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
+constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's damage, everywhere: x1.5; 1 = off
+constexpr float CASTER_DAMAGE  = 1.0f;  // the same for every other class, pets included: 1 = off; the doubled stats are enough
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
@@ -146,6 +149,12 @@ static bool IsMyAttack(Unit* attacker, Unit* target)
         && !attacker->IsFriendlyTo(target);
 }
 
+// What to multiply damage from my attack by (see IsMyAttack); a pet goes by its owner's class
+static float DamageDone(Unit* attacker)
+{
+    return IsMyCaster(attacker->GetCharmerOrOwnerPlayerOrPlayerItself()) ? CASTER_DAMAGE : DAMAGE_DONE;
+}
+
 // What the game keeps on the currency tab, and the tokens of Classic, TBC and the holidays, which it
 // doesn't know as currency
 static bool IsCurrency(ItemTemplate const* item)
@@ -245,6 +254,8 @@ struct DoubleDamageState : public DataMap::Base
     float extraBlock = 0.0f;
     int32 extraSpellDamage = 0;
     int32 extraSpellHealing = 0;
+    int32 extraManaRegen = 0;
+    int32 extraPenetration = 0;
     uint32 timer = 0;
     uint32 honorToday = 0; // today's honor already accounted for
     std::unordered_map<ObjectGuid, float> threat; // on each enemy, after our reduction
@@ -255,6 +266,30 @@ static DoubleDamageState& State(Player* player)
 {
     return *player->CustomData.GetDefault<DoubleDamageState>("mod-double-damage");
 }
+
+// Bonuses to a single school exist only as auras, so more of them needs one more aura: these passive
+// spells, hidden and with our own amount. No item, set or enchant uses them, except nature's, which is
+// also on the Lightning Crown (item 31330).
+struct SchoolHelper
+{
+    uint32 school;
+    uint32 spell;
+};
+constexpr SchoolHelper SCHOOL_HELPERS[] =
+{
+    { SPELL_SCHOOL_MASK_HOLY,   25689 },
+    { SPELL_SCHOOL_MASK_FIRE,   26696 },
+    { SPELL_SCHOOL_MASK_NATURE, 38305 },
+    { SPELL_SCHOOL_MASK_FROST,  26716 },
+    { SPELL_SCHOOL_MASK_SHADOW, 26728 },
+    { SPELL_SCHOOL_MASK_ARCANE, 26704 }
+};
+
+// The core keeps mana per 5 s from gear in a protected field without a getter, hence the derived class
+struct PlayerManaRegen : public Player
+{
+    static int32 FromGear(Player* player) { return int32(player->*(&PlayerManaRegen::m_baseManaRegen)); }
+};
 
 class DoubleDamageUnitScript : public UnitScript
 {
@@ -304,7 +339,7 @@ public:
     void ModifyMeleeDamage(Unit* target, Unit* attacker, uint32& damage) override
     {
         if (IsMyAttack(attacker, target))
-            damage = uint32(damage * DAMAGE_DONE);
+            damage = uint32(damage * DamageDone(attacker));
         else if (IsHostileHitOnMe(attacker, target, nullptr))
             damage = uint32(damage * ArmorFactor(attacker, target,
                 Unit::IsDamageReducedByArmor(attacker ? attacker->GetMeleeDamageSchoolMask() : SPELL_SCHOOL_MASK_NORMAL)));
@@ -313,7 +348,7 @@ public:
     void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* spellInfo) override
     {
         if (damage > 0 && IsMyAttack(attacker, target))
-            damage = int32(damage * DAMAGE_DONE);
+            damage = int32(damage * DamageDone(attacker));
         else if (damage > 0 && IsHostileHitOnMe(attacker, target, spellInfo))
             damage = int32(damage * ArmorFactor(attacker, target,
                 Unit::IsDamageReducedByArmor(spellInfo->GetSchoolMask(), spellInfo)
@@ -330,7 +365,7 @@ public:
         }
 
         if (IsMyAttack(attacker, target))
-            damage = uint32(damage * DAMAGE_DONE);
+            damage = uint32(damage * DamageDone(attacker));
         else if (IsHostileHitOnMe(attacker, target, spellInfo))
             damage = uint32(damage * ArmorFactor(attacker, target,
                 Unit::IsDamageReducedByArmor(spellInfo->GetSchoolMask(), spellInfo)));
@@ -455,14 +490,17 @@ public:
         value += extra * player->GetPctModifierValue(UNIT_MOD_HEALTH, TOTAL_PCT);
     }
 
-    // The same for mana and intellect
+    // The same for mana and intellect; here flat bonuses from gear and enchants count too
     void OnPlayerAfterUpdateMaxPower(Player* player, Powers& power, float& value) override
     {
         if (power != POWER_MANA || !IsMe(player) || player->GetCreatePowers(POWER_MANA) <= 0)
             return;
 
         float const intellect = player->GetStat(STAT_INTELLECT);
-        value += (FromStat(intellect + MissingStat(player, STAT_INTELLECT), 15.0f) - FromStat(intellect, 15.0f))
+        float const flat = player->GetFlatModifierValue(UNIT_MOD_MANA, BASE_VALUE) * player->GetPctModifierValue(UNIT_MOD_MANA, BASE_PCT)
+            + player->GetFlatModifierValue(UNIT_MOD_MANA, TOTAL_VALUE);
+        value += (flat * (FLAT_BUFF_MULT - 1.0f)
+            + FromStat(intellect + MissingStat(player, STAT_INTELLECT), 15.0f) - FromStat(intellect, 15.0f))
             * player->GetPctModifierValue(UNIT_MOD_MANA, TOTAL_PCT);
     }
 
@@ -683,6 +721,9 @@ private:
         ApplyRatings(player);
         ApplyBlockValue(player);
         ApplySpellPower(player);
+        ApplySchoolPower(player);
+        ApplyManaRegen(player);
+        ApplyPenetration(player);
     }
 
     static bool SetTotalPct(Player* player, UnitMods mod, float wanted)
@@ -792,6 +833,72 @@ private:
             player->ApplySpellHealingBonus(wantedHealing - state.extraSpellHealing, true);
             state.extraSpellHealing = wantedHealing;
         }
+    }
+
+    // Bonuses to some schools only, through the helper auras (see SCHOOL_HELPERS)
+    static void ApplySchoolPower(Player* player)
+    {
+        if (!player->IsAlive())
+            return; // the dead can't cast; passive auras outlast death anyway
+
+        for (SchoolHelper const& helper : SCHOOL_HELPERS)
+        {
+            AuraEffect const* const present = player->GetAuraEffect(helper.spell, EFFECT_0);
+            if (present && present->GetBase()->GetCastItemGUID())
+                continue; // an item's own aura (see SCHOOL_HELPERS): leave it alone
+
+            int32 const natural = player->GetTotalAuraModifier(SPELL_AURA_MOD_DAMAGE_DONE, [&helper](AuraEffect const* aurEff)
+            {
+                // all schools at once are ApplySpellPower's; the item conditions are the core's (no wands)
+                return aurEff->GetAmount() > 0
+                    && aurEff->GetId() != helper.spell
+                    && (aurEff->GetMiscValue() & helper.school) != 0
+                    && (aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_MAGIC) != SPELL_SCHOOL_MASK_MAGIC
+                    && aurEff->GetSpellInfo()->EquippedItemClass == -1
+                    && aurEff->GetSpellInfo()->EquippedItemInventoryTypeMask == 0;
+            });
+            int32 const wanted = int32(natural * (SPELL_MULT - 1.0f));
+            if (wanted == (present ? present->GetAmount() : 0))
+                continue;
+
+            player->RemoveAurasDueToSpell(helper.spell);
+            if (wanted > 0)
+                player->CastCustomSpell(helper.spell, SPELLVALUE_BASE_POINT0, wanted, player, TRIGGERED_FULL_MASK);
+        }
+    }
+
+    static void ApplyManaRegen(Player* player)
+    {
+        int32& extra = State(player).extraManaRegen;
+        int32 const auras = player->GetTotalAuraModifier(SPELL_AURA_MOD_POWER_REGEN, [](AuraEffect const* aurEff)
+        {
+            return aurEff->GetAmount() > 0 && aurEff->GetMiscValue() == POWER_MANA; // drinks too
+        });
+        int32 const natural = PlayerManaRegen::FromGear(player) - extra + auras;
+        int32 const wanted = int32(std::max(0, natural) * (MANA_REGEN_MULT - 1.0f));
+        if (wanted == extra)
+            return;
+
+        player->ApplyManaRegenBonus(wanted - extra, true);
+        extra = wanted;
+    }
+
+    static void ApplyPenetration(Player* player)
+    {
+        int32& extra = State(player).extraPenetration;
+        // Negative, as it lowers the target's resistance. Items leave out holy, which has none.
+        int32 const auras = -player->GetTotalAuraModifier(SPELL_AURA_MOD_TARGET_RESISTANCE, [](AuraEffect const* aurEff)
+        {
+            return aurEff->GetAmount() < 0
+                && (aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_SPELL) == SPELL_SCHOOL_MASK_SPELL;
+        });
+        int32 const natural = player->GetSpellPenetrationItemMod() - extra + auras;
+        int32 const wanted = int32(std::max(0, natural) * (PENETRATION_MULT - 1.0f));
+        if (wanted == extra)
+            return;
+
+        player->ApplySpellPenetrationBonus(wanted - extra, true);
+        extra = wanted;
     }
 
     // Adds enough to each rating to make the total RATING_MULT times the normal one

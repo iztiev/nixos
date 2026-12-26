@@ -92,6 +92,14 @@
     enable = true;
     address = "100.64.0.7";   # gaia in the mesh VPN (hosts/anthea)
     characters = [ "iztiev" "izzy" ];
+    # About 150 bots per faction for every ten levels or so; the module's
+    # default is 500. The rest follows the count.
+    settings = {
+      MAX_RANDOM_BOTS = "3000";
+      MAP_UPDATE_THREADS = "6";         # of the container's 8 cores
+      DB_BUFFER_POOL_SIZE = "4G";
+      DB_BUFFER_POOL_INSTANCES = "4";
+    };
   };
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): gaia.ts.iztiev.dev ──

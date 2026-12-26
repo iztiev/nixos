@@ -80,6 +80,9 @@ let
           AC_DURABILITY_LOSS_CHANCE_ABSORB = "0";
           AC_DURABILITY_LOSS_CHANCE_PARRY = "0";
           AC_DURABILITY_LOSS_CHANCE_BLOCK = "0";
+          # Raids reset every day, like heroics, for everyone: a tenth of 7 days, which the core
+          # rounds up to its minimum of one day.
+          AC_RATE_INSTANCE_RESET_TIME = "0.1";
         };
       };
     };

@@ -1,4 +1,5 @@
 #include "DBCStores.h"
+#include "GameObject.h"
 #include "Group.h"
 #include "LootMgr.h"
 #include "Map.h"
@@ -8,6 +9,7 @@
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
+#include "ThreatManager.h"
 #include "Util.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -16,6 +18,7 @@
 #include <cmath>
 #include <iterator>
 #include <string_view>
+#include <unordered_map>
 
 // Characters, in any case. Filled in by Nix: services.azeroth-server.characters
 constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
@@ -31,23 +34,51 @@ constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive: x3
+constexpr int32 POTION_MANA    = 3;     // mana from potions: x3 (health from them goes by HEAL_TAKEN)
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
 constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only) and quest money, only outside dungeons and raids: x5
 constexpr float REPUTATION     = 5.0f;  // reputation from kills and quests, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
+constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests and spells: x2
+constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
+constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
+constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
+constexpr uint32 MATERIAL_MULT = 3;     // materials from gathering, disenchanting, prospecting and milling
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged or parried
 
-// Self-heal for my warrior: the shaman's Riptide, which every client already has. Free, 6 s cooldown,
-// always lands on me. The tooltip shows the shaman's numbers; these are the real ones, and
-// HEAL_TAKEN, spell power, crits and healing debuffs don't change them.
+// Bags a new character starts with, in every free bag slot (4, less a hunter's quiver).
+// 23162 = Foror's Crate of Endless Resist Gear Storage: 36 slots, the most there is, for any class. 0 = off
+constexpr uint32 START_BAG = 23162;
+
+// Self-heal: the shaman's Riptide, which every client already has. For every class but the shaman,
+// who learns the real one. 6 s cooldown, free for a warrior, costs others mana, always lands on me.
+// The tooltip shows the shaman's numbers; these are the real ones, and HEAL_TAKEN, spell power,
+// crits and healing debuffs don't change them.
 constexpr uint32 SELF_HEAL_SPELL = 61295; // Riptide, rank 1; 0 = off
 constexpr float SELF_HEAL_NOW  = 0.3f; // at once: 30% of maximum health
 constexpr float SELF_HEAL_TICK = 0.06f; // then every 3 s for 15 s: 6% of maximum health, 30% in total
+
+// Characters of any class but warrior: gear gives the armor that a protection warrior of the same
+// gear level has, shield included. ARMOR_MULT and ARMOR_RULES then work as for the warrior.
+// The ratios are from the items in the game's database; from item level 40 to 284 they hardly change.
+constexpr bool  TANK_ARMOR       = true;
+constexpr float PLATE_TO_CLOTH   = 7.4f;  // a plate set has 7.4 times the armor of a cloth set
+constexpr float PLATE_TO_LEATHER = 3.95f;
+constexpr float PLATE_TO_MAIL    = 1.8f;  // before level 40 warriors wear mail, not plate
+constexpr float SHIELD_SHARE     = 0.57f; // a shield adds 57% of the set's armor
+constexpr float TOUGHNESS        = 1.1f;  // the warrior's talent, +10% armor from gear; counted from level 40
+
+// Characters of any class but warrior: hits don't delay their casts, and knockbacks (which also
+// interrupt casts) don't move them. Interrupts, stuns and silences still work.
+constexpr bool  STEADY_CASTING   = true;
+
+// Characters of any class but warrior: threat they cause, 0.1 = a tenth; 1 = off. Not their pets'.
+constexpr float CASTER_THREAT    = 0.1f;
 
 // What counts as control
 constexpr AuraType CONTROL_AURAS[] =
@@ -96,9 +127,15 @@ static bool IsMe(Unit const* unit)
         [unit](std::string_view name) { return StringEqualI(unit->GetName(), name); });
 }
 
+// The characters that get TANK_ARMOR, STEADY_CASTING and CASTER_THREAT
+static bool IsMyCaster(Unit const* unit)
+{
+    return IsMe(unit) && unit->getClass() != CLASS_WARRIOR;
+}
+
 static bool HasSelfHeal(Unit const* unit)
 {
-    return SELF_HEAL_SPELL != 0 && IsMe(unit) && unit->getClass() == CLASS_WARRIOR;
+    return SELF_HEAL_SPELL != 0 && IsMe(unit) && unit->getClass() != CLASS_SHAMAN;
 }
 
 // Me or my pet attacking, and attacking an enemy (healing doesn't count)
@@ -107,6 +144,41 @@ static bool IsMyAttack(Unit* attacker, Unit* target)
     return attacker && target
         && IsMe(attacker->GetCharmerOrOwnerPlayerOrPlayerItself())
         && !attacker->IsFriendlyTo(target);
+}
+
+// What the game keeps on the currency tab, and the tokens of Classic, TBC and the holidays, which it
+// doesn't know as currency
+static bool IsCurrency(ItemTemplate const* item)
+{
+    if (item->IsCurrencyToken())
+        return true;
+
+    uint32 const id = item->ItemId;
+    if ((id >= 19698 && id <= 19715)     // Zul'Gurub: coins and bijous
+        || (id >= 20858 && id <= 20879)  // Ahn'Qiraj: scarabs and idols
+        || id == 20881 || id == 20882)
+        return true;
+
+    switch (id)
+    {
+        case 12844:             // Argent Dawn Valor Token
+        case 22484:             // Necrotic Rune
+        case 22523: case 22524: // Insignia of the Dawn, of the Crusade
+        case 24245:             // Glowcap
+        case 24579: case 24581: // Mark of Honor Hold, of Thrallmar
+        case 26044: case 26045: // Halaa Research Token, Battle Token
+        case 28558:             // Spirit Shard
+        case 32569: case 32572: // Apexis Shard, Crystal
+        case 32897:             // Mark of the Illidari
+        case 19182:             // Darkmoon Faire Prize Ticket
+        case 21100:             // Coin of Ancestry
+        case 23247:             // Burning Blossom
+        case 33226:             // Tricky Treat
+        case 37829:             // Brewfest Prize Token
+            return true;
+        default:
+            return false;
+    }
 }
 
 // The armor denominator from the core's formula (Unit::CalcArmorReducedDamage) for the attacker's level
@@ -169,11 +241,13 @@ static bool IsHostileHitOnMe(Unit* attacker, Unit* target, SpellInfo const* spel
 struct DoubleDamageState : public DataMap::Base
 {
     std::array<int32, MAX_COMBAT_RATING> extraRating = {};
+    float extraArmor = 0.0f;
     float extraBlock = 0.0f;
     int32 extraSpellDamage = 0;
     int32 extraSpellHealing = 0;
     uint32 timer = 0;
     uint32 honorToday = 0; // today's honor already accounted for
+    std::unordered_map<ObjectGuid, float> threat; // on each enemy, after our reduction
     bool selfHealTick = false; // the heal being computed is a tick of the self-heal
 };
 
@@ -269,6 +343,11 @@ public:
     DoubleDamagePlayerScript() : PlayerScript("DoubleDamagePlayerScript", {
         PLAYERHOOK_ON_LOAD_FROM_DB,
         PLAYERHOOK_ON_LOGIN,
+        PLAYERHOOK_ON_FIRST_LOGIN,
+        PLAYERHOOK_ON_LOOT_ITEM,
+        PLAYERHOOK_ON_CREATE_ITEM,
+        PLAYERHOOK_ON_QUEST_REWARD_ITEM,
+        PLAYERHOOK_ON_GROUP_ROLL_REWARD_ITEM,
         PLAYERHOOK_ON_UPDATE,
         PLAYERHOOK_ON_AFTER_UPDATE_MAX_HEALTH,
         PLAYERHOOK_ON_AFTER_UPDATE_MAX_POWER,
@@ -299,14 +378,56 @@ public:
             for (CombatRating rating : { CR_HIT_MELEE, CR_HIT_RANGED, CR_HIT_SPELL, CR_EXPERTISE })
                 player->ApplyRatingMod(rating, 5000, true); // more than enough even at level 80
 
+        if (STEADY_CASTING && IsMyCaster(player))
+            for (uint32 effect : { SPELL_EFFECT_KNOCK_BACK, SPELL_EFFECT_KNOCK_BACK_DEST })
+                player->ApplySpellImmune(0, IMMUNITY_EFFECT, effect, true);
+
         State(player).honorToday = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
         ApplyBonuses(player);
+    }
+
+    void OnPlayerFirstLogin(Player* player) override
+    {
+        if (!START_BAG || !IsMe(player))
+            return;
+
+        for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+        {
+            uint16 dest;
+            if (!player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot)
+                && player->CanEquipNewItem(slot, dest, START_BAG, false) == EQUIP_ERR_OK)
+                player->EquipNewItem(dest, START_BAG, true);
+        }
+    }
+
+    // Currency: only from these four sources. Not OnPlayerStoreNewItem, which also covers vendors and
+    // refunds: buying and returning would then multiply badges.
+    void OnPlayerLootItem(Player* player, Item* item, uint32 count, ObjectGuid /*lootguid*/) override
+    {
+        GiveExtraCurrency(player, item, count);
+    }
+
+    void OnPlayerCreateItem(Player* player, Item* item, uint32 count) override
+    {
+        GiveExtraCurrency(player, item, count);
+    }
+
+    void OnPlayerQuestRewardItem(Player* player, Item* item, uint32 count) override
+    {
+        GiveExtraCurrency(player, item, count);
+    }
+
+    void OnPlayerGroupRollRewardItem(Player* player, Item* item, uint32 count, RollVote /*voteType*/, Roll* /*roll*/) override
+    {
+        GiveExtraCurrency(player, item, count);
     }
 
     void OnPlayerUpdate(Player* player, uint32 diff) override
     {
         if (!IsMe(player))
             return;
+
+        ReduceThreat(player);
 
         uint32& timer = State(player).timer;
         timer += diff;
@@ -427,6 +548,31 @@ public:
     }
 
 private:
+    // The core has no hook for threat, so take most of what was gained since the last look back off.
+    // At every update: players are updated before the creatures, which choose their targets after this.
+    static void ReduceThreat(Player* player)
+    {
+        if (CASTER_THREAT >= 1.0f || !IsMyCaster(player))
+            return;
+
+        std::unordered_map<ObjectGuid, float>& seen = State(player).threat;
+        std::unordered_map<ObjectGuid, float> now;
+        for (auto const& [guid, ref] : player->GetThreatMgr().GetThreatenedByMeList())
+        {
+            float threat = ref->GetThreat();
+            auto const last = seen.find(guid);
+            float const before = last != seen.end() ? last->second : 0.0f;
+            if (threat > before)
+            {
+                float const wanted = before + (threat - before) * CASTER_THREAT;
+                ref->ScaleThreat(wanted / threat);
+                threat = ref->GetThreat();
+            }
+            now[guid] = threat;
+        }
+        seen = std::move(now);
+    }
+
     // As in WorldSession::HandleLootMoneyOpcode: items, remains and pickpocketing aren't shared
     static bool IsSharedLoot(Player* looter)
     {
@@ -436,6 +582,12 @@ private:
 
         Creature* creature = guid.IsCreatureOrVehicle() ? looter->GetMap()->GetCreature(guid) : nullptr;
         return creature && !creature->IsAlive();
+    }
+
+    static void GiveExtraCurrency(Player* player, Item const* item, uint32 count)
+    {
+        if (CURRENCY_MULT > 1 && item && IsMe(player) && IsCurrency(item->GetTemplate()))
+            player->AddItem(item->GetEntry(), count * (CURRENCY_MULT - 1));
     }
 
     static void GiveExtraMoney(Player* player, uint32 share)
@@ -527,6 +679,7 @@ private:
         if (SetTotalPct(player, UNIT_MOD_ARMOR, armorFromAuras * ARMOR_MULT))
             player->UpdateResistanceBuffModsMod(SPELL_SCHOOL_NORMAL);
 
+        ApplyTankArmor(player);
         ApplyRatings(player);
         ApplyBlockValue(player);
         ApplySpellPower(player);
@@ -541,8 +694,59 @@ private:
         return true;
     }
 
-    // Block, spell power and ratings all work the same way: subtract what was added before from
-    // the current value to get the normal one, and compute the new bonus from that.
+    // Tank armor, block, spell power and ratings all work the same way: subtract what was added
+    // before from the current value to get the normal one, and compute the new bonus from that.
+    static void ApplyTankArmor(Player* player)
+    {
+        if (!TANK_ARMOR || !IsMyCaster(player))
+            return;
+
+        float& extra = State(player).extraArmor;
+        float const natural = std::max(0.0f, player->GetFlatModifierValue(UNIT_MOD_ARMOR, BASE_VALUE) - extra);
+        float const wanted = std::round(natural * (TankArmorFactor(player) - 1.0f));
+        if (std::fabs(wanted - extra) < 0.5f)
+            return;
+
+        player->HandleStatFlatModifier(UNIT_MOD_ARMOR, BASE_VALUE, wanted - extra, true);
+        extra = wanted;
+    }
+
+    // How many times more armor a warrior's gear would give than what is worn now
+    static float TankArmorFactor(Player* player)
+    {
+        bool const plate = player->GetLevel() >= 40;
+        float worn = 0.0f, tank = 0.0f, shield = 0.0f;
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+        {
+            Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            if (!item || item->IsBroken() || item->GetTemplate()->Class != ITEM_CLASS_ARMOR)
+                continue;
+
+            float const armor = float(item->GetTemplate()->Armor);
+            float toPlate = 0.0f;
+            switch (item->GetTemplate()->SubClass)
+            {
+                case ITEM_SUBCLASS_ARMOR_CLOTH:   toPlate = PLATE_TO_CLOTH;   break;
+                case ITEM_SUBCLASS_ARMOR_LEATHER: toPlate = PLATE_TO_LEATHER; break;
+                case ITEM_SUBCLASS_ARMOR_MAIL:    toPlate = PLATE_TO_MAIL;    break;
+                case ITEM_SUBCLASS_ARMOR_PLATE:   toPlate = 1.0f;             break;
+                case ITEM_SUBCLASS_ARMOR_SHIELD:  shield += armor; worn += armor; continue;
+                default: continue;
+            }
+
+            worn += armor;
+            // cloaks are cloth for warriors too
+            tank += slot == EQUIPMENT_SLOT_BACK ? armor : armor * (plate ? toPlate : std::max(1.0f, toPlate / PLATE_TO_MAIL));
+        }
+
+        if (worn <= 0.0f)
+            return 1.0f;
+
+        // a worn shield counts as it is, otherwise as much as a warrior's would add
+        tank += shield > 0.0f ? shield : tank * SHIELD_SHARE;
+        return std::max(1.0f, tank * (plate ? TOUGHNESS : 1.0f) / worn);
+    }
+
     static void ApplyBlockValue(Player* player)
     {
         float& extra = State(player).extraBlock;
@@ -615,6 +819,13 @@ private:
     }
 };
 
+// The core lets hits delay a cast twice. Its counter is protected, hence the derived class; not a
+// SpellModifier (SPELLMOD_NOT_LOSE_CASTING_TIME), which crashes the core unless an aura owns it.
+struct SpellDelays : public Spell
+{
+    static void UseUp(Spell* spell) { spell->*(&SpellDelays::m_delayAtDamageCount) = 2; }
+};
+
 class DoubleDamageSpellScript : public AllSpellScript
 {
 public:
@@ -645,15 +856,133 @@ public:
             maxDuration = std::max(1, int32(maxDuration * CONTROL_TAKEN));
     }
 
-    // The self-heal always lands on me, whoever is targeted
+    // The self-heal always lands on me, whoever is targeted. Called at the start of each cast, so
+    // it is also where my casters' spells are marked as already delayed twice, the core's limit.
     void OnSpellCheckCast(Spell* spell, bool /*strict*/, SpellCastResult& /*res*/) override
     {
-        if (spell->GetSpellInfo()->Id != SELF_HEAL_SPELL || !spell->GetCaster())
+        Unit* caster = spell->GetCaster() ? spell->GetCaster()->ToUnit() : nullptr;
+        if (STEADY_CASTING && IsMyCaster(caster))
+            SpellDelays::UseUp(spell);
+
+        if (IsMe(caster) && spell->m_CastItem && spell->m_CastItem->GetTemplate()->IsPotion())
+            RaisePotionMana(spell);
+
+        if (spell->GetSpellInfo()->Id == SELF_HEAL_SPELL && HasSelfHeal(caster))
+            spell->m_targets.SetUnitTarget(caster);
+    }
+
+private:
+    // An effect gives its base points plus a roll from 1 to DieSides. The roll stays the core's, so
+    // the base is raised until the average is POTION_MANA times the normal one. Computed from the
+    // spell's own data, so calling it again for the same cast changes nothing.
+    static void RaisePotionMana(Spell* spell)
+    {
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            SpellEffectInfo const& effect = spell->GetSpellInfo()->Effects[i];
+            if (effect.Effect != SPELL_EFFECT_ENERGIZE || effect.MiscValue != POWER_MANA)
+                continue;
+
+            int32 const base = effect.BasePoints * POTION_MANA + (POTION_MANA - 1) * (effect.DieSides + 1) / 2;
+            // SetSpellValue takes the value for the lowest roll and turns it back into base points
+            spell->SetSpellValue(SpellValueMod(SPELLVALUE_BASE_POINT0 + i), effect.DieSides ? base + 1 : base);
+        }
+    }
+};
+
+// Better drops if one of my characters is the looter or in their party on the same map: needed quest
+// items are certain, rare mounts and recipes likelier. The loot is shared, so the party gains too.
+class DoubleDamageGlobalScript : public GlobalScript
+{
+public:
+    DoubleDamageGlobalScript() : GlobalScript("DoubleDamageGlobalScript", { GLOBALHOOK_ON_ITEM_ROLL }) { }
+
+    bool OnItemRoll(Player const* looter, LootStoreItem const* item, float& chance, Loot& /*loot*/, LootStore const& /*store*/) override
+    {
+        if (looter && chance < 100.0f)
+            chance = std::max(chance, BetterChance(looter, item, chance));
+
+        return true; // false = no drop
+    }
+
+private:
+    // Loot table shared by the Vault of Archavon bosses, holds nothing but the Grand Black War Mammoth
+    static constexpr int32 MAMMOTH_TABLE = 34203;
+
+    static float BetterChance(Player const* looter, LootStoreItem const* item, float chance)
+    {
+        auto const any = [](Player const*) { return true; };
+
+        if (item->reference)
+            return std::abs(item->reference) == MAMMOTH_TABLE && IsForMe(looter, any) ? MOUNT_CHANCE : chance;
+
+        if (item->needs_quest)
+        {
+            // In a group of the loot table only one item drops: a certain one would shut out the others
+            bool const certain = QUEST_DROPS && !item->groupid
+                && IsForMe(looter, [item](Player const* me) { return me->HasQuestForItem(item->itemid); });
+            return certain ? 100.0f : chance;
+        }
+
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item->itemid);
+        if (!proto)
+            return chance;
+
+        if (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK_MOUNT)
+            return IsForMe(looter, any) ? MOUNT_CHANCE : chance;
+
+        if (proto->Class == ITEM_CLASS_RECIPE && !item->groupid)
+            return IsForMe(looter, any) ? chance * RECIPE_MULT : chance;
+
+        return chance;
+    }
+
+    // The looter may be a bot of the party
+    template <typename Check>
+    static bool IsForMe(Player const* looter, Check const& check)
+    {
+        if (IsMe(looter) && check(looter))
+            return true;
+
+        if (Group const* group = looter->GetGroup())
+            for (GroupReference const* itr = group->GetFirstMember(); itr; itr = itr->next())
+                if (Player const* member = itr->GetSource(); member && IsMe(member)
+                    && member->IsInMap(looter) && check(member))
+                    return true;
+
+        return false;
+    }
+};
+
+// More ore, herbs, leather, fish, dust, gems and pigments when one of my characters gathers them.
+class DoubleDamageMiscScript : public MiscScript
+{
+public:
+    DoubleDamageMiscScript() : MiscScript("DoubleDamageMiscScript", { MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS }) { }
+
+    void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const* /*tab*/, LootStore const& store, Player* looter,
+        bool /*personal*/, bool /*noEmptyError*/, uint16 /*lootMode*/) override
+    {
+        if (!looter || !IsMe(looter) || !IsGathering(*loot, store))
             return;
 
-        Unit* caster = spell->GetCaster()->ToUnit();
-        if (HasSelfHeal(caster))
-            spell->m_targets.SetUnitTarget(caster);
+        // Quest items are kept in another list. Gear, bags and unique items stay single.
+        for (LootItem& item : loot->items)
+            if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid))
+                if (proto->GetMaxStackSize() > 1 && proto->MaxCount <= 0)
+                    item.count = std::min<uint32>(item.count * MATERIAL_MULT, 255); // the core's limit for one line
+    }
+
+private:
+    static bool IsGathering(Loot const& loot, LootStore const& store)
+    {
+        if (&store == &LootTemplates_Skinning || &store == &LootTemplates_Fishing || &store == &LootTemplates_Disenchant
+            || &store == &LootTemplates_Prospecting || &store == &LootTemplates_Milling)
+            return true;
+
+        // Veins, herbs and fishing pools share a store with chests, only the lock tells them apart
+        return &store == &LootTemplates_Gameobject && loot.sourceGameObject
+            && loot.sourceGameObject->GetGatheringLockType() != 0;
     }
 };
 
@@ -662,4 +991,6 @@ void Addmod_double_damageScripts()
     new DoubleDamageUnitScript();
     new DoubleDamagePlayerScript();
     new DoubleDamageSpellScript();
+    new DoubleDamageGlobalScript();
+    new DoubleDamageMiscScript();
 }

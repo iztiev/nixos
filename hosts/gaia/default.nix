@@ -91,7 +91,7 @@
   services.azeroth-server = {
     enable = true;
     address = "100.64.0.7";   # gaia in the mesh VPN (hosts/anthea)
-    characters = [ "iztiev" ];
+    characters = [ "iztiev" "izzy" ];
   };
 
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): gaia.ts.iztiev.dev ──

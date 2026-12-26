@@ -90,6 +90,9 @@ let
           # Raids reset every day, like heroics, for everyone: a tenth of 7 days, which the core
           # rounds up to its minimum of one day.
           AC_RATE_INSTANCE_RESET_TIME = "0.1";
+          # Death knights: once the account has a level 80 character (default 55).
+          # They start in WotLK (IP_DK_START_STAGE, 13 by default).
+          AC_CHARACTER_CREATING_MIN_LEVEL_FOR_HEROIC_CHARACTER = "80";
         };
       };
     };
@@ -276,6 +279,10 @@ in
       IP_ENABLE = "1";
       ERATALENTS_ENABLE = "1";
       IP_MANUAL_ERA_ADVANCE = "1";
+      # Draenei and blood elves from the start, in Vanilla like everyone else:
+      # shamans for the Alliance, paladins for the Horde
+      IP_TBC_RACES_UNLOCK = "0";
+      IP_TBC_RACES_START = "0";
       RAIDROSTER_ENABLE = "1";          # a fixed set of bots for raids
 
       WGBOTS_ENABLE = "0";              # no PvP

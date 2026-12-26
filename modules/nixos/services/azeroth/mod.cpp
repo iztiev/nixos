@@ -32,7 +32,7 @@ constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and
 constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs and drinks (the part from spirit already grows with it)
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's damage, everywhere: x1.5; 1 = off
-constexpr float CASTER_DAMAGE  = 1.0f;  // the same for every other class, pets included: 1 = off; the doubled stats are enough
+constexpr float CASTER_DAMAGE  = 1.2f;  // the same for every other class, pets included, only outside dungeons and raids: x1.2; 1 = off
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
@@ -152,7 +152,11 @@ static bool IsMyAttack(Unit* attacker, Unit* target)
 // What to multiply damage from my attack by (see IsMyAttack); a pet goes by its owner's class
 static float DamageDone(Unit* attacker)
 {
-    return IsMyCaster(attacker->GetCharmerOrOwnerPlayerOrPlayerItself()) ? CASTER_DAMAGE : DAMAGE_DONE;
+    if (!IsMyCaster(attacker->GetCharmerOrOwnerPlayerOrPlayerItself()))
+        return DAMAGE_DONE;
+
+    // In dungeons and raids the doubled stats are enough
+    return attacker->GetMap()->IsDungeon() ? 1.0f : CASTER_DAMAGE;
 }
 
 // What the game keeps on the currency tab, and the tokens of Classic, TBC and the holidays, which it

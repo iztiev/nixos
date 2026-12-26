@@ -32,8 +32,8 @@ constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and
 constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs, drinks and totems (the part from spirit already grows with it)
 constexpr float HEALER_MANA    = 3.0f;  // while in a healing spec (see IsHealer), instead of STATS_MULT for spirit and of MANA_REGEN_MULT: x3
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
-constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's damage, everywhere: x1.5; 1 = off
-constexpr float CASTER_DAMAGE  = 1.2f;  // the same for every other class, pets included, everywhere: x1.2; 1 = off
+constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's and an enhancement shaman's damage, everywhere: x1.5; 1 = off
+constexpr float CASTER_DAMAGE  = 1.2f;  // the same for everyone else, pets included, everywhere: x1.2; 1 = off
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
@@ -164,12 +164,6 @@ static bool IsMyAttack(Unit* attacker, Unit* target)
         && !attacker->IsFriendlyTo(target);
 }
 
-// What to multiply damage from my attack by (see IsMyAttack); a pet goes by its owner's class
-static float DamageDone(Unit* attacker)
-{
-    return IsMyCaster(attacker->GetCharmerOrOwnerPlayerOrPlayerItself()) ? CASTER_DAMAGE : DAMAGE_DONE;
-}
-
 // What the game keeps on the currency tab, and the tokens of Classic, TBC and the holidays, which it
 // doesn't know as currency
 static bool IsCurrency(ItemTemplate const* item)
@@ -277,6 +271,7 @@ struct DoubleDamageState : public DataMap::Base
     bool selfHealTick = false; // the heal being computed is a tick of the self-heal
     bool healTick = false;     // the heal being computed is a tick of any other one
     bool healer = false;       // in a healing spec, looked up once a second
+    bool enhancement = false;  // a shaman in the enhancement spec, likewise
 };
 
 static DoubleDamageState& State(Player* player)
@@ -312,17 +307,22 @@ struct PlayerManaRegen : public Player
 // know. false = the character has the core's own talents.
 extern bool EraTalentBots_SpecTabs(Player* player, uint32* tabs3);
 
-// Most talent points in a healing tree
-static bool IsHealer(Player* player)
+// Talent points by tree
+static std::array<uint32, 3> TalentPoints(Player* player)
 {
-    uint32 points[3] = {};
-    if (!EraTalentBots_SpecTabs(player, points))
+    std::array<uint32, 3> points = {};
+    if (!EraTalentBots_SpecTabs(player, points.data()))
     {
         uint8 own[3] = {};
         player->GetTalentTreePoints(own);
         std::copy(std::begin(own), std::end(own), std::begin(points));
     }
+    return points;
+}
 
+// Most talent points in a healing tree
+static bool IsHealer(Player* player, std::array<uint32, 3> const& points)
+{
     uint32 const most = std::max({ points[0], points[1], points[2] });
     if (!most)
         return false;
@@ -335,6 +335,18 @@ static bool IsHealer(Player* player)
         case CLASS_SHAMAN:  return points[2] == most;
         default:            return false;
     }
+}
+
+static bool IsEnhancement(Player* player, std::array<uint32, 3> const& points)
+{
+    return player->getClass() == CLASS_SHAMAN && points[1] > points[0] && points[1] > points[2];
+}
+
+// What to multiply damage from my attack by (see IsMyAttack); a pet or totem goes by its owner
+static float DamageDone(Unit* attacker)
+{
+    Player* player = attacker->GetCharmerOrOwnerPlayerOrPlayerItself();
+    return IsMyCaster(player) && !State(player).enhancement ? CASTER_DAMAGE : DAMAGE_DONE;
 }
 
 class DoubleDamageUnitScript : public UnitScript
@@ -778,7 +790,9 @@ private:
     // Checked once a second: the core recalculates the multipliers when buffs or gear change.
     void ApplyBonuses(Player* player)
     {
-        State(player).healer = IsHealer(player);
+        std::array<uint32, 3> const points = TalentPoints(player);
+        State(player).healer = IsHealer(player, points);
+        State(player).enhancement = IsEnhancement(player, points);
 
         for (uint8 i = STAT_STRENGTH; i < MAX_STATS; ++i)
             if (SetTotalPct(player, UnitMods(UNIT_MOD_STAT_START + i), WantedStatPct(player, i)))

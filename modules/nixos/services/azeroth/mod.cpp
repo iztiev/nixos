@@ -1,3 +1,4 @@
+#include "AllBattlegroundScript.h"
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "Group.h"
@@ -6,6 +7,7 @@
 #include "Map.h"
 #include "Player.h"
 #include "QuestDef.h"
+#include "ReputationMgr.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -22,6 +24,7 @@
 #include <iterator>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 // Characters, in any case. Filled in by Nix: services.azeroth-server.characters
 constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
@@ -47,9 +50,9 @@ constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
 constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, only outside dungeons and raids: x5
-constexpr float REPUTATION     = 5.0f;  // reputation from kills and quests, everywhere: x5 (losses aren't multiplied)
+constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and battlegrounds, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
-constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests and spells: x2
+constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
 constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
@@ -283,6 +286,11 @@ static bool IsHostileHitOnMe(Unit* attacker, Unit* target, SpellInfo const* spel
 }
 
 // State lives in the player object: separate for each listed character, new after each login
+// What battlegrounds give without the hooks for reputation and items: reputation with these factions,
+// Alliance and Horde (Warsong Gulch, Arathi Basin, Alterac Valley), and marks of honor at the end
+constexpr uint32 BG_FACTIONS[] = { 890, 889, 509, 510, 730, 729 };
+constexpr uint32 BG_MARKS[] = { 20558, 20559, 20560, 29024, 42425, 47395 };
+
 struct DoubleDamageState : public DataMap::Base
 {
     std::array<int32, MAX_COMBAT_RATING> extraRating = {};
@@ -294,6 +302,10 @@ struct DoubleDamageState : public DataMap::Base
     int32 extraPenetration = 0;
     uint32 timer = 0;
     uint32 honorToday = 0; // today's honor already accounted for
+    std::array<int32, std::size(BG_FACTIONS)> bgReputation = {}; // extra, to be given at the next update
+    uint32 multipliedFaction = 0; // its next gain has been multiplied already
+    std::array<uint32, std::size(BG_MARKS)> bgMarks = {}; // how many I had when the battleground ended
+    bool bgEnded = false; // the marks for it are to be doubled at the next update
     std::unordered_map<ObjectGuid, float> threat; // on each enemy, after our multiplier
     bool selfHealTick = false; // the heal being computed is a tick of the self-heal
     bool healTick = false;     // the heal being computed is a tick of any other one
@@ -485,6 +497,7 @@ public:
         PLAYERHOOK_ON_AFTER_UPDATE_MAX_POWER,
         PLAYERHOOK_ON_BEFORE_LOOT_MONEY,
         PLAYERHOOK_ON_GIVE_REPUTATION,
+        PLAYERHOOK_ON_REPUTATION_CHANGE,
         PLAYERHOOK_ON_BEFORE_UPDATE_SKILL,
         PLAYERHOOK_ON_UPDATE_FISHING_SKILL,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
@@ -562,6 +575,7 @@ public:
             return;
 
         ScaleThreat(player);
+        GiveExtraFromBattleground(player);
 
         uint32& timer = State(player).timer;
         timer += diff;
@@ -647,10 +661,39 @@ public:
             GiveExtraMoney(player, uint32(money));
     }
 
-    void OnPlayerGiveReputation(Player* player, int32 /*factionID*/, float& amount, ReputationSource /*source*/) override
+    void OnPlayerGiveReputation(Player* player, int32 factionID, float& amount, ReputationSource /*source*/) override
     {
-        if (amount > 0.0f && IsMe(player))
-            amount *= REPUTATION;
+        if (amount <= 0.0f || !IsMe(player))
+            return;
+
+        amount *= REPUTATION;
+        State(player).multipliedFaction = uint32(factionID); // OnPlayerReputationChange comes right after
+    }
+
+    // Battlegrounds give their reputation straight, without OnPlayerGiveReputation. The new rank is
+    // already worked out here, so the rest is given separately, at the next update.
+    bool OnPlayerReputationChange(Player* player, uint32 factionID, int32& standing, bool incremental) override
+    {
+        if (!incremental || !IsMe(player))
+            return true;
+
+        DoubleDamageState& state = State(player);
+        if (state.multipliedFaction == factionID) // not cleared by others: related factions gain first
+        {
+            state.multipliedFaction = 0;
+            return true;
+        }
+        if (!player->InBattleground())
+            return true;
+
+        auto const faction = std::find(std::begin(BG_FACTIONS), std::end(BG_FACTIONS), factionID);
+        if (faction == std::end(BG_FACTIONS))
+            return true;
+
+        int32 const gain = standing - player->GetReputationMgr().GetReputation(factionID);
+        if (gain > 0)
+            state.bgReputation[faction - std::begin(BG_FACTIONS)] += int32(gain * (REPUTATION - 1.0f));
+        return true;
     }
 
     // Weapon and defense skills (defense is in the same category). The core adds step itself
@@ -736,8 +779,35 @@ private:
 
     static void GiveExtraCurrency(Player* player, Item const* item, uint32 count)
     {
-        if (CURRENCY_MULT > 1 && item && IsMe(player) && IsCurrency(item->GetTemplate()))
-            player->AddItem(item->GetEntry(), count * (CURRENCY_MULT - 1));
+        if (CURRENCY_MULT <= 1 || !item || !IsMe(player) || !IsCurrency(item->GetTemplate()))
+            return;
+
+        uint32 const id = item->GetEntry();
+        player->AddItem(id, count * (CURRENCY_MULT - 1));
+
+        // These are doubled now, so GiveExtraFromBattleground mustn't do it again
+        DoubleDamageState& state = State(player);
+        for (std::size_t i = 0; state.bgEnded && i < std::size(BG_MARKS); ++i)
+            if (BG_MARKS[i] == id)
+                state.bgMarks[i] += count * CURRENCY_MULT;
+    }
+
+    static void GiveExtraFromBattleground(Player* player)
+    {
+        DoubleDamageState& state = State(player);
+        for (std::size_t i = 0; i < std::size(BG_FACTIONS); ++i)
+            if (int32 const extra = std::exchange(state.bgReputation[i], 0))
+            {
+                state.multipliedFaction = BG_FACTIONS[i];
+                player->GetReputationMgr().ModifyReputation(sFactionStore.LookupEntry(BG_FACTIONS[i]), float(extra), true);
+            }
+
+        if (!std::exchange(state.bgEnded, false))
+            return;
+
+        for (std::size_t i = 0; i < std::size(BG_MARKS); ++i)
+            if (uint32 const now = player->GetItemCount(BG_MARKS[i]); CURRENCY_MULT > 1 && now > state.bgMarks[i])
+                player->AddItem(BG_MARKS[i], (now - state.bgMarks[i]) * (CURRENCY_MULT - 1));
     }
 
     static void GiveExtraMoney(Player* player, uint32 share)
@@ -1301,6 +1371,27 @@ class spell_dd_windfury_weapon : public AuraScript
     }
 };
 
+// mod-individual-progression gives the marks of honor in this same hook, after this module (by folder name),
+// so what I have here is from before. If the bags are full, it mails them: those aren't doubled.
+class DoubleDamageBattlegroundScript : public AllBattlegroundScript
+{
+public:
+    DoubleDamageBattlegroundScript() : AllBattlegroundScript("DoubleDamageBattlegroundScript", {
+        ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_END_REWARD
+    }) { }
+
+    void OnBattlegroundEndReward(Battleground* /*bg*/, Player* player, TeamId /*winnerTeamId*/) override
+    {
+        if (!IsMe(player))
+            return;
+
+        DoubleDamageState& state = State(player);
+        for (std::size_t i = 0; i < std::size(BG_MARKS); ++i)
+            state.bgMarks[i] = player->GetItemCount(BG_MARKS[i]);
+        state.bgEnded = true;
+    }
+};
+
 void Addmod_double_damageScripts()
 {
     RegisterSpellScript(spell_dd_windfury_weapon);
@@ -1309,4 +1400,5 @@ void Addmod_double_damageScripts()
     new DoubleDamageSpellScript();
     new DoubleDamageGlobalScript();
     new DoubleDamageMiscScript();
+    new DoubleDamageBattlegroundScript();
 }

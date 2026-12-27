@@ -114,6 +114,9 @@ let
           AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "25";
           # Mobs notice characters from 14 yards at the same level, not 20. For everyone, bots too.
           AC_RATE_CREATURE_AGGRO = "0.7";
+          # Mobs and players in the open world are seen from 120 yards; the project sets 80 for the
+          # sake of the bots. Up to 250, but each bot sees further too.
+          AC_VISIBILITY_DISTANCE_CONTINENTS = "120";
           # Shooting and throwing use nothing up, for anyone. Some ammunition has to be there.
           AC_INFINITE_AMMO_ENABLED = "1";
           # Auction bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.

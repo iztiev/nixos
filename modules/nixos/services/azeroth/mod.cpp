@@ -6,6 +6,11 @@
 #include "CharacterCache.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "EraTalentBots.h" // these five are mod-era-talents'
+#include "EraTalentContent.h"
+#include "EraTalents.h"
+#include "EraTalentsComms.h"
+#include "EraTransition.h"
 #include "GameObject.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -260,6 +265,210 @@ static void LoadSellPrices()
         do
             auctionUnits[(*result)[0].Get<uint32>()] = (*result)[1].Get<uint32>();
         while (result->NextRow());
+}
+
+// Two builds in Vanilla and TBC too. There mod-era-talents replaces the core's talents and knows one build only:
+// it stayed the same in both of the core's specializations. The build in use is where that mod keeps it, in
+// era_character_talent; the other one waits in this table. Bars and the switch itself are the core's.
+constexpr uint8 SPEC_MARK   = 0; // this specialization's build is here, maybe an empty one
+constexpr uint8 SPEC_TALENT = 1; // id and rank
+constexpr uint8 SPEC_SPELL  = 2; // what goes away with the talents: also ranks bought from a trainer. Kept after the switch back
+
+using SpecRows = std::vector<std::pair<uint32, uint32>>;
+
+static void CreateSpecTable()
+{
+    CharacterDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS mod_double_damage_spec (guid INT UNSIGNED NOT NULL, era TINYINT UNSIGNED NOT NULL, "
+        "slot TINYINT UNSIGNED NOT NULL, kind TINYINT UNSIGNED NOT NULL, id INT UNSIGNED NOT NULL, amount INT UNSIGNED NOT NULL, "
+        "PRIMARY KEY (guid, era, slot, kind, id))");
+}
+
+static void AddSpecRows(CharacterDatabaseTransaction trans, uint32 guid, EraId era, uint8 slot, uint8 kind, SpecRows const& rows)
+{
+    std::string values;
+    for (auto const& [id, amount] : rows)
+        values += Acore::StringFormat("{}({},{},{},{},{},{})", values.empty() ? "" : ",", guid, uint32(era), uint32(slot), uint32(kind), id, amount);
+    if (!values.empty())
+        trans->Append("REPLACE INTO mod_double_damage_spec (guid, era, slot, kind, id, amount) VALUES {}", values);
+}
+
+static SpecRows LoadSpecRows(uint32 guid, EraId era, uint8 slot, uint8 kind)
+{
+    SpecRows rows;
+    if (QueryResult result = CharacterDatabase.Query("SELECT id, amount FROM mod_double_damage_spec WHERE guid = {} AND era = {} AND slot = {} AND kind = {} ORDER BY id",
+        guid, uint32(era), uint32(slot), uint32(kind)))
+        do
+            rows.emplace_back((*result)[0].Get<uint32>(), (*result)[1].Get<uint32>());
+        while (result->NextRow());
+    return rows;
+}
+
+static std::unordered_set<uint32> SpellsOfSpec(Player* player, uint8 slot)
+{
+    std::unordered_set<uint32> spells;
+    for (auto const& [id, spell] : player->GetSpellMap())
+        if (spell->State != PLAYERSPELL_REMOVED && spell->State != PLAYERSPELL_TEMPORARY && spell->IsInSpec(slot))
+            spells.insert(id);
+    return spells;
+}
+
+// Not while that mod clears the talents for another expansion: it goes through both specializations then
+static bool HasEraSpecs(Player* player)
+{
+    return IsMe(player) && !EraTalentBots::IsBot(player) && EraTalentBots::IsEraManaged(player)
+        && EraTransition::StoredEra(player) == EraFromIP(player);
+}
+
+// A weapon only the other build may use (a shaman's two-handed axes and maces) goes to the bags
+static void PutAwayWeapon(Player* player)
+{
+    Item* weapon = player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+    if (!weapon || player->CanUseItem(weapon) != EQUIP_ERR_NO_REQUIRED_PROFICIENCY)
+        return;
+
+    ItemPosCountVec dest;
+    if (player->CanStoreItem(NULL_BAG, NULL_SLOT, dest, weapon, false) != EQUIP_ERR_OK)
+        return;
+    player->RemoveItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND, true);
+    player->StoreItem(dest, weapon, true);
+}
+
+// Ranks bought from a trainer, as long as the talent with their first rank is there
+static void RestoreTrained(Player* player, EraId era, SpecRows const& spells, bool own)
+{
+    std::unordered_set<uint32> fromTalents;
+    for (EraTalentNode const* node : sEraTalentContent->NodesFor(uint8(era), player->getClass()))
+        fromTalents.insert(node->rankSpell.begin(), node->rankSpell.end());
+
+    for (auto const& [spell, unused] : spells)
+    {
+        if (fromTalents.count(spell) || !sSpellMgr->GetSpellInfo(spell) || player->HasSpell(spell))
+            continue;
+
+        uint32 const first = sSpellMgr->GetFirstSpellInChain(spell);
+        if (first == spell ? own : player->HasSpell(first))
+            player->learnSpell(spell);
+    }
+}
+
+// After the core has switched. Each step leaves the database so that FixEraSpec can finish or undo it.
+static void SwitchEraSpec(Player* player, uint8 slot)
+{
+    if (slot > 1 || player->GetSpecsCount() != 2 || !HasEraSpecs(player))
+        return;
+
+    EraId const era = EraFromIP(player);
+    uint32 const guid = player->GetGUID().GetCounter();
+    uint8 const oldSlot = 1 - slot;
+
+    SpecRows oldTalents;
+    for (auto const& [talent, rank] : EraTalents::Ranks(player, era))
+        if (rank)
+            oldTalents.emplace_back(talent, rank);
+    SpecRows const newTalents = LoadSpecRows(guid, era, slot, SPEC_TALENT);
+    SpecRows const newSpells = LoadSpecRows(guid, era, slot, SPEC_SPELL);
+
+    // 1. A copy of the old build
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    trans->Append("DELETE FROM mod_double_damage_spec WHERE guid = {} AND era = {} AND slot = {} AND kind < {}", guid, uint32(era), uint32(oldSlot), uint32(SPEC_SPELL));
+    AddSpecRows(trans, guid, era, oldSlot, SPEC_TALENT, oldTalents);
+    AddSpecRows(trans, guid, era, oldSlot, SPEC_MARK, { { 0, 0 } });
+    AddSpecRows(trans, guid, era, slot, SPEC_MARK, { { 0, 0 } });
+    CharacterDatabase.DirectCommitTransaction(trans);
+
+    if (LoadSpecRows(guid, era, oldSlot, SPEC_MARK).empty() || LoadSpecRows(guid, era, oldSlot, SPEC_TALENT).size() != oldTalents.size())
+    {
+        LOG_ERROR("module", "mod-double-damage: {}'s talents could not be saved, so they stay as they are in both specializations", player->GetName());
+        return;
+    }
+
+    // The core has already looked at what a form gives, with the old build
+    if (player->getClass() == CLASS_DRUID)
+        player->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
+
+    // 2. That mod takes the build away, with its spells and auras
+    std::unordered_set<uint32> const before = SpellsOfSpec(player, oldSlot);
+    EraTalents::Reset(player, era);
+    std::unordered_set<uint32> const after = SpellsOfSpec(player, oldSlot);
+    SpecRows oldSpells;
+    for (uint32 spell : before)
+        if (!after.count(spell))
+            oldSpells.emplace_back(spell, 0);
+
+    // 3. The new build takes its place. Never more points than the level gives.
+    std::string values;
+    uint32 points = 0;
+    for (auto const& [talent, rank] : newTalents)
+        if (EraTalentNode const* node = sEraTalentContent->Node(talent);
+            node && node->eraId == uint8(era) && node->classId == player->getClass() && rank <= node->maxRank)
+        {
+            points += rank;
+            values += Acore::StringFormat("{}({},{},{},{})", values.empty() ? "" : ",", guid, uint32(era), talent, rank);
+        }
+    if (int32(points) > EraTalents::AvailablePoints(player, era))
+    {
+        LOG_ERROR("module", "mod-double-damage: {}'s other build has {} talent points, too many for this level: it starts empty", player->GetName(), points);
+        values.clear();
+    }
+
+    trans = CharacterDatabase.BeginTransaction();
+    trans->Append("DELETE FROM mod_double_damage_spec WHERE guid = {} AND era = {} AND ((slot = {} AND kind = {}) OR (slot = {} AND kind < {}))",
+        guid, uint32(era), uint32(oldSlot), uint32(SPEC_SPELL), uint32(slot), uint32(SPEC_SPELL));
+    AddSpecRows(trans, guid, era, oldSlot, SPEC_SPELL, oldSpells);
+    trans->Append("DELETE FROM era_character_talent WHERE guid = {} AND eraId = {}", guid, uint32(era));
+    if (!values.empty())
+        trans->Append("INSERT INTO era_character_talent (guid, eraId, talentId, `rank`) VALUES {}", values);
+    CharacterDatabase.DirectCommitTransaction(trans);
+    EraTalents::EvictCache(player); // read again from the table
+
+    // 4. Its spells; the last call drops any that no longer belong to it
+    EraTalents::ReapplyOnLogin(player, era);
+    RestoreTrained(player, era, newSpells, true);
+    RestoreTrained(player, era, oldSpells, false); // a rank bought for one build serves the other too
+    EraTalents::ReconcileBaselineSpells(player, era);
+    EraTalentBots::InvalidateSpecCache(player);
+
+    PutAwayWeapon(player);
+    player->SetFreeTalentPoints(0); // the core's own points, unused in these expansions
+    player->SendTalentsInfoData(false);
+    EraTalentsComms::SendSync(player);
+}
+
+// At login, before that mod reads the build. After a crash the character is back at its last save, maybe in the
+// other specialization than the build in use: then the two builds change places.
+static void FixEraSpec(Player* player)
+{
+    if (!HasEraSpecs(player))
+        return;
+
+    uint32 const guid = player->GetGUID().GetCounter();
+    if (player->GetSpecsCount() != 2)
+    {
+        // Left by a deleted character with the same number
+        CharacterDatabase.DirectExecute("DELETE FROM mod_double_damage_spec WHERE guid = {}", guid);
+        return;
+    }
+
+    EraId const era = EraFromIP(player);
+    uint8 const slot = player->GetActiveSpec();
+    uint8 const other = 1 - slot;
+    if (LoadSpecRows(guid, era, slot, SPEC_MARK).empty())
+        return;
+
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    if (LoadSpecRows(guid, era, other, SPEC_MARK).empty()) // with both here, the switch stopped half way
+    {
+        trans->Append("REPLACE INTO mod_double_damage_spec (guid, era, slot, kind, id, amount) SELECT guid, eraId, {}, {}, talentId, `rank` "
+            "FROM era_character_talent WHERE guid = {} AND eraId = {}", uint32(other), uint32(SPEC_TALENT), guid, uint32(era));
+        AddSpecRows(trans, guid, era, other, SPEC_MARK, { { 0, 0 } });
+    }
+    trans->Append("DELETE FROM era_character_talent WHERE guid = {} AND eraId = {}", guid, uint32(era));
+    trans->Append("INSERT INTO era_character_talent (guid, eraId, talentId, `rank`) SELECT guid, era, id, amount FROM mod_double_damage_spec "
+        "WHERE guid = {} AND era = {} AND slot = {} AND kind = {}", guid, uint32(era), uint32(slot), uint32(SPEC_TALENT));
+    trans->Append("DELETE FROM mod_double_damage_spec WHERE guid = {} AND era = {} AND slot = {} AND kind < {}", guid, uint32(era), uint32(slot), uint32(SPEC_SPELL));
+    CharacterDatabase.DirectCommitTransaction(trans);
+    EraTalents::EvictCache(player);
+    LOG_INFO("module", "mod-double-damage: put {}'s two builds back in their places", player->GetName());
 }
 
 // Which of the two units in a heal is one of my characters. A totem counts as its owner: the core
@@ -615,6 +824,7 @@ public:
         PLAYERHOOK_ON_UPDATE_CRAFTING_SKILL,
         PLAYERHOOK_ON_PLAYER_RESURRECT,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
+        PLAYERHOOK_ON_AFTER_SPEC_SLOT_CHANGED,
         PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE
     }) { }
 
@@ -654,6 +864,12 @@ public:
         State(player).honorToday = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
         ApplyBonuses(player);
         FillBagSlots(player);
+        FixEraSpec(player);
+    }
+
+    void OnPlayerAfterSpecSlotChanged(Player* player, uint8 slot) override
+    {
+        SwitchEraSpec(player, slot);
     }
 
     // Currency: only from these four sources. Not OnPlayerStoreNewItem, which also covers vendors and
@@ -2027,6 +2243,7 @@ public:
     void OnStartup() override
     {
         LoadSellPrices();
+        CreateSpecTable();
 
         if (!FOOD_SURVIVES)
             return;

@@ -107,8 +107,8 @@ constexpr uint32 START_BAG = 23162;
 // The tooltip shows the shaman's numbers; these are the real ones, and HEAL_TAKEN, spell power,
 // crits and healing debuffs don't change them.
 constexpr uint32 SELF_HEAL_SPELL = 61295; // Riptide, rank 1; 0 = off
-constexpr float SELF_HEAL_NOW  = 0.3f; // at once: 30% of maximum health
-constexpr float SELF_HEAL_TICK = 0.06f; // then every 3 s for 15 s: 6% of maximum health, 30% in total
+constexpr float SELF_HEAL_NOW  = 0.4f; // at once: 40% of maximum health
+constexpr float SELF_HEAL_TICK = 0.12f; // then every 3 s for 15 s: 12% of maximum health, 60% in total
 
 // Characters of any class but warrior: gear gives the armor that a protection warrior of the same
 // gear level has, shield included. ARMOR_MULT and ARMOR_RULES then work as for the warrior.

@@ -55,6 +55,7 @@ constexpr float SPIRIT_MULT    = 5.0f;  // spirit, instead of STATS_MULT, for th
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's and an enhancement shaman's damage, everywhere: x1.5; 1 = off
 constexpr float CASTER_DAMAGE  = 1.2f;  // the same for everyone else, pets included, everywhere: x1.2; 1 = off
+constexpr float MAGE_DAMAGE    = 1.65f; // the same for a mage: the best spec about 10% above a fury warrior on 60. Ignite gets it twice: from the crit and on its own ticks
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
@@ -491,6 +492,8 @@ static bool IsEnhancement(Player* player, std::array<uint32, 3> const& points)
 static float DamageDone(Unit* attacker)
 {
     Player* player = attacker->GetCharmerOrOwnerPlayerOrPlayerItself();
+    if (IsMe(player) && player->getClass() == CLASS_MAGE)
+        return MAGE_DAMAGE;
     return IsMyCaster(player) && !State(player).enhancement ? CASTER_DAMAGE : DAMAGE_DONE;
 }
 

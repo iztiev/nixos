@@ -1,4 +1,5 @@
 #include "AllBattlegroundScript.h"
+#include "AllGameObjectScript.h"
 #include "AllSpellScript.h"
 #include "DBCStores.h"
 #include "GameObject.h"
@@ -21,6 +22,7 @@
 #include "Util.h"
 #include "World.h"
 #include "WorldPacket.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -66,6 +68,10 @@ constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their 
 constexpr uint32 MATERIAL_MULT = 3;     // materials from gathering, disenchanting, prospecting and milling
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
+constexpr bool  FISHING_CATCH  = true;  // a fish that bites goes into my bags by itself, without a click on the bobber
+constexpr uint32 FISHING_BITE_MIN = 3;  // seconds from the cast to the bite, instead of the core's 17 to 25: at least this,
+constexpr uint32 FISHING_BITE_MAX = 5;  // and at most this; 0 = as it is
+constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: still fish, not junk. Skulls and slime are swapped for fish.
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
@@ -74,6 +80,7 @@ constexpr int32 FOOD_DURATION  = 3;     // elixirs, flasks and food buffs last x
 constexpr bool  FOOD_SURVIVES  = true;  // and stay after death, for everyone on the server
 constexpr bool  NO_REAGENTS    = true;  // class spells need no reagents: ankhs, candles, soul shards. Crafting does.
 constexpr bool  NO_SICKNESS    = true;  // no resurrection sickness
+constexpr bool  BREATH         = true;  // endless breath under water
 constexpr bool  TRACK_ALL      = true;  // Find Herbs, Minerals, Fish and Treasure stay on together, for everyone on the server
 constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged or parried
 
@@ -605,6 +612,7 @@ public:
         GiveExtraHonor(player);
         AllowAllProfessions(player);
         FreeFromReagents(player);
+        BreatheUnderWater(player);
 
         if (RAGE_PER_SEC > 0 && player->IsAlive() && player->IsInCombat() && player->HasActivePowerType(POWER_RAGE))
             player->ModifyPower(POWER_RAGE, RAGE_PER_SEC * 10); // the core stores rage x10
@@ -781,6 +789,14 @@ private:
         constexpr uint32 GLYPH_OF_RENEWED_LIFE = 58059;
         if (player->HasSpell(REINCARNATION) && player->IsAlive() && !player->HasAura(GLYPH_OF_RENEWED_LIFE))
             player->AddAura(GLYPH_OF_RENEWED_LIFE, player);
+    }
+
+    // A permanent, passive Water Breathing: no icon among the buffs, and it stays after death
+    static void BreatheUnderWater(Player* player)
+    {
+        constexpr uint32 WATER_BREATHING = 11789;
+        if (BREATH && player->IsAlive() && !player->HasAura(WATER_BREATHING))
+            player->AddAura(WATER_BREATHING, player);
     }
 
     // The hooks can't change the core's chance, so make a certain gain here and leave none for its own attempt
@@ -1374,6 +1390,9 @@ public:
         if (!IsMe(looter) || !IsGathering(*loot, store))
             return;
 
+        if (FISHING_NO_JUNK && &store == &LootTemplates_Fishing)
+            SwapJunk(*loot, tab, store, lootMode, looter, personal);
+
         // Quest items are kept in another list. Gear, bags and unique items stay single.
         for (LootItem& item : loot->items)
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid))
@@ -1403,6 +1422,45 @@ private:
         uint32 const rank = boss->GetCreatureTemplate()->rank;
         return boss->IsDungeonBoss() || boss->isWorldBoss() || rank == CREATURE_ELITE_RARE || rank == CREATURE_ELITE_RAREELITE
             || std::find(std::begin(MORE_BOSSES), std::end(MORE_BOSSES), boss->GetCreatureTemplate()->Entry) != std::end(MORE_BOSSES);
+    }
+
+    // Junk from the usual fishing loot is rolled again. Where nothing else comes in a few tries, it stays.
+    // Gray things with a use aren't in the list: the coins of Dalaran's fountain, the fish worth gold.
+    static void SwapJunk(Loot& loot, LootTemplate const* tab, LootStore const& store, uint16 lootMode, Player* looter, bool personal)
+    {
+        static constexpr uint32 JUNK[] =
+        {
+            3671, 4875, 6297, 6301, 25447,  // skulls and bones
+            6299, 36794, 43653,             // sickly looking fish, fishbones, partially eaten fish
+            6455, 6456, 6457, 43645, 43694  // wagonwheel, slime, rusted parts, bent hook, drowned rat
+        };
+        constexpr uint32 TRIES = 10;
+        auto const isJunk = [](LootItem const& item)
+        {
+            return std::find(std::begin(JUNK), std::end(JUNK), item.itemid) != std::end(JUNK);
+        };
+
+        for (LootItem& item : loot.items)
+            for (uint32 i = 0; i < TRIES && isJunk(item); ++i)
+            {
+                Loot again;
+                again.lootOwnerGUID = loot.lootOwnerGUID;
+                again.sourceWorldObjectGUID = loot.sourceWorldObjectGUID;
+                again.sourceGameObject = loot.sourceGameObject;
+                tab->Process(again, store, lootMode, looter, 0, true, personal);
+
+                auto const fish = std::find_if(again.items.begin(), again.items.end(), [&isJunk, looter, &loot](LootItem const& other)
+                {
+                    return !isJunk(other) && !other.freeforall && other.conditions.empty()
+                        && other.AllowedForPlayer(looter, loot.sourceWorldObjectGUID);
+                });
+                if (fish == again.items.end())
+                    continue;
+
+                uint32 const index = item.itemIndex;
+                item = *fish;
+                item.itemIndex = index;
+            }
     }
 
     // From the item number first on: gear that none of my characters here can use, or that they have, is
@@ -1481,9 +1539,13 @@ private:
             && proto->SubClass >= ITEM_SUBCLASS_ARMOR_CLOTH && proto->SubClass <= ITEM_SUBCLASS_ARMOR_PLATE;
         if (armorType)
         {
-            // The class's own armor and the type below it, which casters among them wear; for a rogue only leather
+            // The class's own armor and the type below it; for a rogue only leather. Paladins and shamans
+            // who heal or cast wear any, much of their best gear is cloth and leather.
             uint32 const best = ArmorType(me);
-            return proto->SubClass == best
+            DoubleDamageState const& state = State(const_cast<Player*>(me));
+            bool const casts = (me->getClass() == CLASS_PALADIN && state.healer)
+                || (me->getClass() == CLASS_SHAMAN && !state.enhancement);
+            return proto->SubClass == best || (proto->SubClass < best && casts)
                 || (proto->SubClass + 1 == best && me->getClass() != CLASS_ROGUE);
         }
 
@@ -1755,6 +1817,86 @@ public:
     }
 };
 
+// Fishing: quick bites, and the catch goes into the bags by itself. Everything else is the core's: it uses
+// the bobber as my click would, so that the skill, pools, quest fish and achievements work as usual.
+class DoubleDamageAllGameObjectScript : public AllGameObjectScript
+{
+public:
+    DoubleDamageAllGameObjectScript() : AllGameObjectScript("DoubleDamageAllGameObjectScript") { }
+
+    // The bobber gets its time before this. It bites when less than 5 s of that are left (FISHING_BOBBER_READY_TIME),
+    // counted in whole seconds. The channel is longer and ends with the catch.
+    void OnGameObjectAddWorld(GameObject* go) override
+    {
+        if (FISHING_BITE_MAX && MyFisher(go))
+            go->SetRespawnTime(int32(urand(FISHING_BITE_MIN, std::max(FISHING_BITE_MIN, FISHING_BITE_MAX) - 1) + FISHING_BOBBER_READY_TIME));
+    }
+
+    void OnGameObjectUpdate(GameObject* go, uint32 /*diff*/) override
+    {
+        if (!FISHING_CATCH || go->GetGoType() != GAMEOBJECT_TYPE_FISHINGNODE || go->getLootState() != GO_READY)
+            return;
+
+        // A second after the bite, so that the splash is seen and heard
+        if (GameTime::GetGameTime().count() <= go->GetRespawnTime() - FISHING_BOBBER_READY_TIME + 1)
+            return;
+
+        if (Player* player = MyFisher(go))
+            Catch(player, go);
+    }
+
+    // My own clicks do nothing: too early, they would lose the fish
+    bool CanGameObjectGossipHello(Player* /*player*/, GameObject* go) override
+    {
+        return FISHING_CATCH && !catching && MyFisher(go);
+    }
+
+private:
+    static inline thread_local bool catching = false; // the bobber is used by Catch, not by a click
+
+    static Player* MyFisher(GameObject* go)
+    {
+        if (go->GetGoType() != GAMEOBJECT_TYPE_FISHINGNODE)
+            return nullptr;
+
+        Unit* owner = go->GetOwner();
+        return IsMe(owner) ? owner->ToPlayer() : nullptr;
+    }
+
+    static void Catch(Player* player, GameObject* bobber)
+    {
+        // Enough skill for any place while the core decides between fish and junk. The skill point goes by
+        // the skill without bonuses, and the client sees no change.
+        constexpr int32 ANYWHERE = 1000;
+
+        catching = true;
+        if (FISHING_NO_JUNK)
+            player->ModifySkillBonus(SKILL_FISHING, ANYWHERE, false);
+        bobber->Use(player);
+        if (FISHING_NO_JUNK)
+            player->ModifySkillBonus(SKILL_FISHING, -ANYWHERE, false);
+        catching = false;
+
+        // The loot window is open now, for the bobber or for the pool it was in
+        ObjectGuid const guid = player->GetLootGUID();
+        GameObject* source = guid.IsGameObject() ? player->GetMap()->GetGameObject(guid) : nullptr;
+        if (!source || (source != bobber && source->GetGoType() != GAMEOBJECT_TYPE_FISHINGHOLE))
+            return;
+
+        Loot& loot = source->loot;
+        for (uint32 slot = 0, count = loot.GetMaxSlotInLootFor(player); slot < count; ++slot)
+            if (loot.LootItemInSlot(slot, player))
+            {
+                InventoryResult result = EQUIP_ERR_OK;
+                player->StoreLootItem(uint8(slot), &loot, result);
+            }
+
+        // What found no room stays in the window
+        if (loot.isLooted() && player->GetLootGUID() == guid)
+            player->GetSession()->DoLootRelease(guid);
+    }
+};
+
 void Addmod_double_damageScripts()
 {
     RegisterSpellScript(spell_dd_windfury_weapon);
@@ -1766,4 +1908,5 @@ void Addmod_double_damageScripts()
     new DoubleDamageBattlegroundScript();
     new DoubleDamageAllSpellScript();
     new DoubleDamageWorldScript();
+    new DoubleDamageAllGameObjectScript();
 }

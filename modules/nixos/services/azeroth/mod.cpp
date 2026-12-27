@@ -1,7 +1,11 @@
 #include "AllBattlegroundScript.h"
 #include "AllGameObjectScript.h"
 #include "AllSpellScript.h"
+#include "AuctionHouseMgr.h"
+#include "AuctionHouseScript.h"
+#include "CharacterCache.h"
 #include "DBCStores.h"
+#include "DatabaseEnv.h"
 #include "GameObject.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -28,8 +32,10 @@
 #include <chrono>
 #include <cmath>
 #include <iterator>
+#include <mutex>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -57,6 +63,7 @@ constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
 constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, only outside dungeons and raids: x5
+constexpr float SELL_MULT      = 5.0f;  // what vendors pay for items no vendor sells, unless crafted, a gem or bought at auction (see SellsForMore): x5; 1 = off
 constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and battlegrounds, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
@@ -172,13 +179,81 @@ constexpr ArmorRule ARMOR_RULES[] =
     { 255, 90000.0f, 4.4f }, // WotLK:   about 70000 against level 83
 };
 
+static bool IsMyName(std::string_view charName)
+{
+    return std::any_of(std::begin(CHAR_NAMES), std::end(CHAR_NAMES),
+        [charName](std::string_view name) { return StringEqualI(charName, name); });
+}
+
 static bool IsMe(Unit const* unit)
 {
-    if (!unit || !unit->IsPlayer())
-        return false;
+    return unit && unit->IsPlayer() && IsMyName(unit->GetName());
+}
 
-    return std::any_of(std::begin(CHAR_NAMES), std::end(CHAR_NAMES),
-        [unit](std::string_view name) { return StringEqualI(unit->GetName(), name); });
+// Selling to vendors. What can be bought or made at will must not pay more, or it would be endless gold:
+// goods of vendors, crafted items, gems (prospected from bought ore), and what I won at auction.
+static std::unordered_set<uint32> normalPriceItems; // of vendors and recipes; filled at startup, then only read
+
+// Units of each item my characters won at auction and haven't sold to a vendor since. Kept in the database: by item
+// and for all of them together, since stacks merge and are mailed. Used-up ones still count.
+static std::unordered_map<uint32, uint32> auctionUnits;
+static std::mutex auctionUnitsLock; // auctions run in the world's thread, sales in the maps'
+
+static bool SellsForMore(ItemTemplate const* proto)
+{
+    return SELL_MULT > 1.0f && proto->SellPrice > 0 && proto->Class != ITEM_CLASS_GEM && !normalPriceItems.count(proto->ItemId);
+}
+
+static void AddAuctionUnits(uint32 item, uint32 count)
+{
+    std::lock_guard<std::mutex> guard(auctionUnitsLock);
+    uint32& units = auctionUnits[item];
+    units += count;
+    CharacterDatabase.Execute("REPLACE INTO mod_double_damage_auction (item, units) VALUES ({}, {})", item, units);
+}
+
+// How many of these units came from auctions; they are taken off the count
+static uint32 TakeAuctionUnits(uint32 item, uint32 count)
+{
+    std::lock_guard<std::mutex> guard(auctionUnitsLock);
+    auto const itr = auctionUnits.find(item);
+    if (itr == auctionUnits.end())
+        return 0;
+
+    uint32 const taken = std::min(itr->second, count);
+    itr->second -= taken;
+    if (itr->second)
+        CharacterDatabase.Execute("REPLACE INTO mod_double_damage_auction (item, units) VALUES ({}, {})", item, itr->second);
+    else
+    {
+        auctionUnits.erase(itr);
+        CharacterDatabase.Execute("DELETE FROM mod_double_damage_auction WHERE item = {}", item);
+    }
+    return taken;
+}
+
+static void LoadSellPrices()
+{
+    if (SELL_MULT <= 1.0f)
+        return;
+
+    for (char const* table : { "npc_vendor", "game_event_npc_vendor" })
+        if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT item FROM {} WHERE item > 0", table))
+            do
+                normalPriceItems.insert(uint32((*result)[0].Get<int32>()));
+            while (result->NextRow());
+
+    for (uint32 id = 0; id < sSpellMgr->GetSpellInfoStoreSize(); ++id)
+        if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id))
+            for (SpellEffectInfo const& effect : spell->GetEffects())
+                if ((effect.Effect == SPELL_EFFECT_CREATE_ITEM || effect.Effect == SPELL_EFFECT_CREATE_ITEM_2) && effect.ItemType)
+                    normalPriceItems.insert(effect.ItemType);
+
+    CharacterDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS mod_double_damage_auction (item INT UNSIGNED NOT NULL PRIMARY KEY, units INT UNSIGNED NOT NULL)");
+    if (QueryResult result = CharacterDatabase.Query("SELECT item, units FROM mod_double_damage_auction"))
+        do
+            auctionUnits[(*result)[0].Get<uint32>()] = (*result)[1].Get<uint32>();
+        while (result->NextRow());
 }
 
 // Which of the two units in a heal is one of my characters. A totem counts as its owner: the core
@@ -333,6 +408,10 @@ struct DoubleDamageState : public DataMap::Base
     bool healTick = false;     // the heal being computed is a tick of any other one
     bool healer = false;       // in a healing spec, looked up once a second
     bool enhancement = false;  // a shaman in the enhancement spec, likewise
+    ObjectGuid selling;        // the item being sold to a vendor in this very update (sellingAt)
+    uint32 sellingItem = 0;
+    Milliseconds sellingAt = 0ms;
+    std::unordered_map<ObjectGuid, uint32> soldAuctionUnits; // units from auctions among the sold items that can still be bought back
 };
 
 static DoubleDamageState& State(Player* player)
@@ -518,6 +597,8 @@ public:
         PLAYERHOOK_ON_AFTER_UPDATE_MAX_HEALTH,
         PLAYERHOOK_ON_AFTER_UPDATE_MAX_POWER,
         PLAYERHOOK_ON_BEFORE_LOOT_MONEY,
+        PLAYERHOOK_ON_MONEY_CHANGED,
+        PLAYERHOOK_CAN_SELL_ITEM,
         PLAYERHOOK_ON_GIVE_REPUTATION,
         PLAYERHOOK_ON_REPUTATION_CHANGE,
         PLAYERHOOK_ON_BEFORE_UPDATE_SKILL,
@@ -669,6 +750,77 @@ public:
         for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
             if (Player* member = itr->GetSource(); member && looter->IsAtLootRewardDistance(member))
                 GiveExtraMoney(member, loot->gold / near);
+    }
+
+    // Selling to a vendor: the core asks here first, then puts the item among those that can be bought back, then pays
+    bool OnPlayerCanSellItem(Player* player, Item* item, Creature* /*creature*/) override
+    {
+        if (IsMe(player) && SellsForMore(item->GetTemplate()))
+        {
+            DoubleDamageState& state = State(player);
+            state.selling = item->GetGUID();
+            state.sellingItem = item->GetEntry();
+            state.sellingAt = GameTime::GetGameTimeMS();
+        }
+        return true;
+    }
+
+    void OnPlayerMoneyChanged(Player* player, int32& amount) override
+    {
+        if (SELL_MULT <= 1.0f || !amount || !IsMe(player))
+            return;
+
+        DoubleDamageState& state = State(player);
+        if (amount < 0) // perhaps an item bought back: what came from an auction counts as that again
+        {
+            for (uint32 slot = BUYBACK_SLOT_START; slot < BUYBACK_SLOT_END; ++slot)
+                if (Item* item = player->GetItemFromBuyBackSlot(slot); item && BuybackPrice(player, slot) == uint32(-amount))
+                    if (auto const itr = state.soldAuctionUnits.find(item->GetGUID()); itr != state.soldAuctionUnits.end())
+                    {
+                        AddAuctionUnits(item->GetEntry(), itr->second);
+                        state.soldAuctionUnits.erase(itr);
+                        return;
+                    }
+            return;
+        }
+
+        if (!state.sellingItem)
+            return;
+
+        uint32 const entry = std::exchange(state.sellingItem, 0);
+        if (state.sellingAt != GameTime::GetGameTimeMS()) // that sale was refused
+            return;
+
+        // The sold item, or for a part of a stack its new copy: the newest one with this price
+        Item* sold = nullptr;
+        uint32 soldSlot = 0;
+        for (uint32 slot = BUYBACK_SLOT_START; slot < BUYBACK_SLOT_END; ++slot)
+        {
+            Item* item = player->GetItemFromBuyBackSlot(slot);
+            if (!item || item->GetEntry() != entry || BuybackPrice(player, slot) != uint32(amount))
+                continue;
+            if (!sold || item->GetGUID() == state.selling
+                || (sold->GetGUID() != state.selling && item->GetGUID().GetCounter() > sold->GetGUID().GetCounter()))
+            {
+                sold = item;
+                soldSlot = slot;
+            }
+        }
+        if (!sold || !sold->GetCount())
+            return;
+
+        uint32 const count = sold->GetCount();
+        uint32 const fromAuction = TakeAuctionUnits(entry, count);
+        if (fromAuction)
+            state.soldAuctionUnits[sold->GetGUID()] = fromAuction;
+
+        double const more = double(amount) * (1.0 + (SELL_MULT - 1.0) * (count - fromAuction) / count);
+        if (player->GetMoney() + more >= double(MAX_MONEY_AMOUNT))
+            return;
+
+        amount = int32(more);
+        // Buying it back costs what was paid for it
+        player->SetUInt32Value(PLAYER_FIELD_BUYBACK_PRICE_1 + soldSlot - BUYBACK_SLOT_START, uint32(amount));
     }
 
     // Quest money: computed as in Player::RewardQuest; money a quest charges (below 0) is left
@@ -889,6 +1041,11 @@ private:
         for (std::size_t i = 0; i < std::size(BG_MARKS); ++i)
             if (uint32 const now = player->GetItemCount(BG_MARKS[i]); CURRENCY_MULT > 1 && now > state.bgMarks[i])
                 player->AddItem(BG_MARKS[i], (now - state.bgMarks[i]) * (CURRENCY_MULT - 1));
+    }
+
+    static uint32 BuybackPrice(Player* player, uint32 slot)
+    {
+        return player->GetUInt32Value(PLAYER_FIELD_BUYBACK_PRICE_1 + slot - BUYBACK_SLOT_START);
     }
 
     static void GiveExtraMoney(Player* player, uint32 share)
@@ -1808,12 +1965,33 @@ public:
 
     void OnStartup() override
     {
+        LoadSellPrices();
+
         if (!FOOD_SURVIVES)
             return;
 
         for (uint32 id = 0; id < sSpellMgr->GetSpellInfoStoreSize(); ++id)
             if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && IsFoodBuff(spell))
                 const_cast<SpellInfo*>(spell)->AttributesEx3 |= SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD;
+    }
+};
+
+// What my characters win at auction sells to vendors at the normal price (see SellsForMore)
+class DoubleDamageAuctionScript : public AuctionHouseScript
+{
+public:
+    DoubleDamageAuctionScript() : AuctionHouseScript("DoubleDamageAuctionScript",
+        { AUCTIONHOUSEHOOK_ON_BEFORE_AUCTIONHOUSEMGR_SEND_AUCTION_WON_MAIL }) { }
+
+    void OnBeforeAuctionHouseMgrSendAuctionWonMail(AuctionHouseMgr* /*mgr*/, AuctionEntry* auction, Player* /*bidder*/, uint32& /*account*/,
+        bool& /*sendNotification*/, bool& /*updateAchievementCriteria*/, bool& /*sendMail*/) override
+    {
+        std::string name; // the winner may be offline
+        if (!sCharacterCache->GetCharacterNameByGuid(auction->bidder, name) || !IsMyName(name))
+            return;
+
+        if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(auction->item_template); proto && SellsForMore(proto))
+            AddAuctionUnits(auction->item_template, auction->itemCount);
     }
 };
 
@@ -1909,4 +2087,5 @@ void Addmod_double_damageScripts()
     new DoubleDamageAllSpellScript();
     new DoubleDamageWorldScript();
     new DoubleDamageAllGameObjectScript();
+    new DoubleDamageAuctionScript();
 }

@@ -108,10 +108,10 @@ let
           # Death knights: once the account has a level 80 character (default 55).
           # They start in WotLK (IP_DK_START_STAGE, 13 by default).
           AC_CHARACTER_CREATING_MIN_LEVEL_FOR_HEROIC_CHARACTER = "80";
-          # With more than 10 characters in a zone, bots included, mobs and quest objects
-          # come back faster: twice as fast with 20, down to 10 seconds.
-          AC_RESPAWN_DYNAMIC_RATE_CREATURE = "10";
-          AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "10";
+          # With more than 25 characters in a zone, bots included, mobs and quest objects
+          # come back faster: twice as fast with 50, down to 10 seconds.
+          AC_RESPAWN_DYNAMIC_RATE_CREATURE = "25";
+          AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "25";
           # Auction bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.
           # At the next expansion raise it, for WotLK 200000.
           AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_ENABLED = "true";

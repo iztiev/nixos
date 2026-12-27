@@ -117,6 +117,24 @@
         '';
       });
     })
+
+    # llama.cpp 1.2.0's Vulkan backend builds shaderc itself and downloads its
+    # sources, which fails in the Nix sandbox: hand it nixpkgs' sources. Same
+    # as https://github.com/NixOS/nixpkgs/pull/605331; drop this once that is
+    # in nixos-unstable. Used by llm.nix.
+    (final: prev: {
+      llama-cpp-vulkan = prev.llama-cpp-vulkan.overrideAttrs (old: {
+        nativeBuildInputs = old.nativeBuildInputs ++ [ final.python3 ];
+        cmakeFlags = old.cmakeFlags ++ [
+          "-DGGML_VULKAN_SHADERC_SOURCE_DIR=${final.runCommand "llama-cpp-shaderc-sources" { } ''
+            cp -r --no-preserve=mode ${final.shaderc.src} $out
+            ln -s ${final.glslang.src} $out/third_party/glslang
+            ln -s ${final.spirv-tools.src} $out/third_party/spirv-tools
+            ln -s ${final.spirv-headers.src} $out/third_party/spirv-headers
+          ''}"
+        ];
+      });
+    })
   ];
 
   # Power profile by power source: Balanced on the charger (schedutil, full

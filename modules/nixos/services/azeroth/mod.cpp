@@ -55,6 +55,7 @@ constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battleg
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
 constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
+constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon and raid bosses is rolled when one of my characters is there: x2 items; 1 = off
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
 constexpr uint32 MATERIAL_MULT = 3;     // materials from gathering, disenchanting, prospecting and milling
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
@@ -1203,15 +1204,51 @@ class DoubleDamageGlobalScript : public GlobalScript
 public:
     DoubleDamageGlobalScript() : GlobalScript("DoubleDamageGlobalScript", { GLOBALHOOK_ON_ITEM_ROLL }) { }
 
-    bool OnItemRoll(Player const* looter, LootStoreItem const* item, float& chance, Loot& /*loot*/, LootStore const& /*store*/) override
+    bool OnItemRoll(Player const* looter, LootStoreItem const* item, float& chance, Loot& loot, LootStore const& /*store*/) override
     {
+        if (extraBossRoll && !item->reference && !CanDropTwice(item, loot))
+        {
+            chance = 0.0f;
+            return item->groupid != 0; // in a group false would end the roll for its other items too
+        }
+
         if (looter && chance < 100.0f)
             chance = std::max(chance, BetterChance(looter, item, chance));
 
         return true; // false = no drop
     }
 
+    // The looter may be a bot of the party
+    template <typename Check>
+    static bool IsForMe(Player const* looter, Check const& check)
+    {
+        if (IsMe(looter) && check(looter))
+            return true;
+
+        if (Group const* group = looter->GetGroup())
+            for (GroupReference const* itr = group->GetFirstMember(); itr; itr = itr->next())
+                if (Player const* member = itr->GetSource(); member && IsMe(member)
+                    && member->IsInMap(looter) && check(member))
+                    return true;
+
+        return false;
+    }
+
+    // Set while a boss's loot is rolled again (see DoubleDamageMiscScript). Maps are updated in several threads.
+    static inline thread_local bool extraBossRoll = false;
+
 private:
+    // Not quest items, not badges and the like (CURRENCY_MULT), not a second one of what can be owned only once
+    static bool CanDropTwice(LootStoreItem const* item, Loot const& loot)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item->itemid);
+        if (!proto || item->needs_quest || IsCurrency(proto))
+            return false;
+
+        return proto->MaxCount != 1 || std::none_of(loot.items.begin(), loot.items.end(),
+            [item](LootItem const& dropped) { return dropped.itemid == item->itemid; });
+    }
+
     // Loot table shared by the Vault of Archavon bosses, holds nothing but the Grand Black War Mammoth
     static constexpr int32 MAMMOTH_TABLE = 34203;
 
@@ -1242,34 +1279,32 @@ private:
 
         return chance;
     }
-
-    // The looter may be a bot of the party
-    template <typename Check>
-    static bool IsForMe(Player const* looter, Check const& check)
-    {
-        if (IsMe(looter) && check(looter))
-            return true;
-
-        if (Group const* group = looter->GetGroup())
-            for (GroupReference const* itr = group->GetFirstMember(); itr; itr = itr->next())
-                if (Player const* member = itr->GetSource(); member && IsMe(member)
-                    && member->IsInMap(looter) && check(member))
-                    return true;
-
-        return false;
-    }
 };
 
-// More ore, herbs, leather, fish, dust, gems and pigments when one of my characters gathers them.
+// More ore, herbs, leather, fish, dust, gems and pigments when one of my characters gathers them,
+// and the loot of dungeon and raid bosses rolled again.
 class DoubleDamageMiscScript : public MiscScript
 {
 public:
     DoubleDamageMiscScript() : MiscScript("DoubleDamageMiscScript", { MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS }) { }
 
-    void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const* /*tab*/, LootStore const& store, Player* looter,
-        bool /*personal*/, bool /*noEmptyError*/, uint16 /*lootMode*/) override
+    void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const* tab, LootStore const& store, Player* looter,
+        bool personal, bool /*noEmptyError*/, uint16 lootMode) override
     {
-        if (!looter || !IsMe(looter) || !IsGathering(*loot, store))
+        if (!looter)
+            return;
+
+        if (BOSS_LOOT > 1 && IsBossLoot(*loot, store, looter)
+            && DoubleDamageGlobalScript::IsForMe(looter, [](Player const*) { return true; }))
+        {
+            DoubleDamageGlobalScript::extraBossRoll = true;
+            for (uint32 i = 1; i < BOSS_LOOT; ++i)
+                tab->Process(*loot, store, lootMode, looter, 0, true, personal);
+            DoubleDamageGlobalScript::extraBossRoll = false;
+            return;
+        }
+
+        if (!IsMe(looter) || !IsGathering(*loot, store))
             return;
 
         // Quest items are kept in another list. Gear, bags and unique items stay single.
@@ -1280,6 +1315,48 @@ public:
     }
 
 private:
+    static bool IsBossLoot(Loot const& loot, LootStore const& store, Player* looter)
+    {
+        if (!looter->GetMap()->IsDungeon()) // raids too
+            return false;
+
+        if (&store == &LootTemplates_Gameobject)
+            return loot.sourceGameObject && std::find(std::begin(BOSS_CHESTS), std::end(BOSS_CHESTS),
+                loot.sourceGameObject->GetEntry()) != std::end(BOSS_CHESTS);
+
+        if (&store != &LootTemplates_Creature)
+            return false;
+
+        Creature const* boss = looter->GetMap()->GetCreature(loot.sourceWorldObjectGUID);
+        if (!boss)
+            return false;
+
+        uint32 const rank = boss->GetCreatureTemplate()->rank;
+        return boss->IsDungeonBoss() || boss->isWorldBoss() || rank == CREATURE_ELITE_RARE || rank == CREATURE_ELITE_RAREELITE
+            || std::find(std::begin(MORE_BOSSES), std::end(MORE_BOSSES), boss->GetCreatureTemplate()->Entry) != std::end(MORE_BOSSES);
+    }
+
+    // Bosses that the core doesn't mark as such: Scarlet Commander Mograine, Princess Moira Bronzebeard, Goraluk Anvilcrack
+    static constexpr uint32 MORE_BOSSES[] = { 3976, 8929, 10899 };
+
+    // Chests that hold a boss's loot
+    static constexpr uint32 BOSS_CHESTS[] =
+    {
+        169243, 179564, 179703, 181366, 361000,         // The Seven, Gordok tribute, Majordomo, Four Horsemen (Vanilla)
+        184465, 184849, 185119, 185168, 185169,         // Mechanar, Karazhan's chess, Hellfire Ramparts
+        187892, 188192,                                 // Ahune
+        190586, 193996, 190663, 193597, 191349, 193603, // Halls of Stone, Culling of Stratholme, Oculus
+        193426, 193905, 193967,                         // Four Horsemen (WotLK), Malygos
+        // Ulduar
+        194200, 194201, 194307, 194308, 194312, 194313, 194314, 194315, 194324, 194325, 194326, 194327, 194328, 194329,
+        194330, 194331, 194789, 194821, 194822, 194956, 194957, 194958, 195046, 195047,
+        195323, 195324, 195374, 195375, 195709, 195710, // Trial of the Champion
+        195631, 195632, 195633, 195635,                 // Trial of the Crusader
+        195665, 195666, 195667, 195668, 195669, 195670, 195671, 195672,
+        201710, 202212, 202336, 202337,                 // Halls of Reflection
+        201959, 202338, 202339, 202340, 202238, 202239, 202240, 202241 // Icecrown Citadel
+    };
+
     static bool IsGathering(Loot const& loot, LootStore const& store)
     {
         if (&store == &LootTemplates_Skinning || &store == &LootTemplates_Fishing || &store == &LootTemplates_Disenchant

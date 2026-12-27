@@ -48,8 +48,10 @@ constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block
 constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts), flat health from buffs, flat mana (gear and buffs)
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
 constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs, bonuses to single schools too
-constexpr float MANA_REGEN_MULT = 3.0f; // mana per 5 s from gear, buffs, drinks and totems: x3
-constexpr float SPIRIT_MULT    = 3.0f;  // spirit, instead of STATS_MULT, for the mana it gives: x3
+constexpr float MANA_REGEN_MULT = 5.0f; // mana per 5 s from gear, buffs, drinks and totems: x5
+constexpr int32 CASTING_REGEN  = 100;   // mana from spirit goes on for 5 s after a cast too, for every class with mana: this much of it, %; 0 = as it is
+constexpr float MANA_PER_SEC   = 0.02f; // and this part of maximum mana each second, in combat too: 2%; 0 = off
+constexpr float SPIRIT_MULT    = 5.0f;  // spirit, instead of STATS_MULT, for the mana it gives: x5
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's and an enhancement shaman's damage, everywhere: x1.5; 1 = off
 constexpr float CASTER_DAMAGE  = 1.2f;  // the same for everyone else, pets included, everywhere: x1.2; 1 = off
@@ -58,7 +60,7 @@ constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and 
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, and what I heal my pet for: x3
 constexpr float HEAL_DONE      = 1.5f;  // healing I do to others, my totems' too: x1.5
-constexpr int32 POTION_MANA    = 3;     // mana from potions: x3 (health from them goes by HEAL_TAKEN)
+constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from them goes by HEAL_TAKEN)
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
@@ -698,6 +700,11 @@ public:
         AllowAllProfessions(player);
         FreeFromReagents(player);
         BreatheUnderWater(player);
+        RegenWhileCasting(player);
+
+        // Druids in a form too. Classes without mana have a maximum of 0.
+        if (MANA_PER_SEC > 0 && player->IsAlive() && player->GetPower(POWER_MANA) < player->GetMaxPower(POWER_MANA))
+            player->ModifyPower(POWER_MANA, int32(player->GetMaxPower(POWER_MANA) * MANA_PER_SEC));
 
         if (RAGE_PER_SEC > 0 && player->IsAlive() && player->IsInCombat() && player->HasActivePowerType(POWER_RAGE))
             player->ModifyPower(POWER_RAGE, RAGE_PER_SEC * 10); // the core stores rage x10
@@ -955,6 +962,29 @@ private:
         constexpr uint32 WATER_BREATHING = 11789;
         if (BREATH && player->IsAlive() && !player->HasAura(WATER_BREATHING))
             player->AddAura(WATER_BREATHING, player);
+    }
+
+    // Through a hidden passive aura of 5%, raised and made permanent. The core adds it to talents and
+    // Mage Armor, and stops at 100%.
+    static void RegenWhileCasting(Player* player)
+    {
+        constexpr uint32 MANA_REGEN = 32102;
+        if (!CASTING_REGEN || !player->IsAlive() || !player->GetMaxPower(POWER_MANA))
+            return;
+
+        Aura* aura = player->GetAura(MANA_REGEN);
+        if (!aura)
+            aura = player->AddAura(MANA_REGEN, player);
+        if (!aura)
+            return;
+
+        if (aura->GetDuration() != -1)
+        {
+            aura->SetMaxDuration(-1);
+            aura->SetDuration(-1);
+        }
+        if (AuraEffect* effect = aura->GetEffect(EFFECT_0); effect && effect->GetAmount() != CASTING_REGEN)
+            effect->ChangeAmount(CASTING_REGEN);
     }
 
     // The hooks can't change the core's chance, so make a certain gain here and leave none for its own attempt

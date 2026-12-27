@@ -42,14 +42,14 @@
 // Characters, in any case. Filled in by Nix: services.azeroth-server.characters
 constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
 
-constexpr float STATS_MULT     = 2.0f;  // strength, agility, stamina, intellect, spirit, buffs included: x2
+constexpr float STATS_MULT     = 2.0f;  // strength, agility, stamina, intellect, buffs included: x2
 constexpr float ARMOR_MULT     = 2.0f;  // armor from gear and buffs: x2
 constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block, crit, haste and so on
 constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts), flat health from buffs, flat mana (gear and buffs)
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
 constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs, bonuses to single schools too
-constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs, drinks and totems (the part from spirit already grows with it)
-constexpr float HEALER_MANA    = 3.0f;  // while in a healing spec (see IsHealer), instead of STATS_MULT for spirit and of MANA_REGEN_MULT: x3
+constexpr float MANA_REGEN_MULT = 3.0f; // mana per 5 s from gear, buffs, drinks and totems: x3
+constexpr float SPIRIT_MULT    = 3.0f;  // spirit, instead of STATS_MULT, for the mana it gives: x3
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's and an enhancement shaman's damage, everywhere: x1.5; 1 = off
 constexpr float CASTER_DAMAGE  = 1.2f;  // the same for everyone else, pets included, everywhere: x1.2; 1 = off
@@ -72,7 +72,8 @@ constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
 constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon, raid and world bosses is rolled when one of my characters is there: x2 items; 1 = off
 constexpr uint32 BOSS_REROLLS  = 8;     // tries to turn gear of the extra boss rolls that I can't use, or have, into gear that I can; 0 = off
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
-constexpr uint32 MATERIAL_MULT = 3;     // materials from gathering, disenchanting, prospecting and milling
+constexpr uint32 GATHER_MULT   = 1;     // ore, herbs, skins, fish and disenchanting; 1 = as it is
+constexpr uint32 MATERIAL_MULT = 3;     // materials from prospecting and milling
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
 constexpr bool  FISHING_CATCH  = true;  // a fish that bites goes into my bags by itself, without a click on the bobber
@@ -80,6 +81,7 @@ constexpr uint32 FISHING_BITE_MIN = 3;  // seconds from the cast to the bite, in
 constexpr uint32 FISHING_BITE_MAX = 5;  // and at most this; 0 = as it is
 constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: still fish, not junk. Skulls and slime are swapped for fish.
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
+constexpr uint32 GATHER_SKILL  = 3;     // skill points for each herb, vein and skin gathered, instead of 1 (smelting stays at 1)
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
@@ -120,6 +122,7 @@ constexpr float TOUGHNESS        = 1.1f;  // the warrior's talent, +10% armor fr
 constexpr bool  STEADY_CASTING   = true;
 
 // Threat I cause (not my pets), for every class: while the switch is on, to tank, and while it is off.
+// Fire totems have threat of their own and always get THREAT_OFF, so that enemies don't leave a tank for them.
 // The switch is the paladin's Righteous Fury, which every client already has: cast it for on, remove
 // the buff for off. It stays until then or until death. The tooltip speaks of Holy spells only.
 constexpr uint32 THREAT_SWITCH   = 25780; // 0 = no switch, always THREAT_OFF
@@ -681,6 +684,7 @@ public:
             return;
 
         ScaleThreat(player);
+        CalmFireTotem(player);
         GiveExtraFromBattleground(player);
 
         uint32& timer = State(player).timer;
@@ -907,6 +911,8 @@ public:
     // Herbs, ore, skins, locks
     void OnPlayerUpdateGatheringSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32 /*green*/, uint32 /*yellow*/, uint32& gain) override
     {
+        if (IsMe(player) && (skillId == SKILL_HERBALISM || skillId == SKILL_MINING || skillId == SKILL_SKINNING))
+            gain *= GATHER_SKILL;
         GainSkill(player, skillId, current, gray, gain);
     }
 
@@ -983,6 +989,25 @@ private:
             now[guid] = threat;
         }
         seen = std::move(now);
+    }
+
+    // Searing, Magma and the other fire totems, through a hidden threat aura: it works on each hit at once.
+    // Only the fire slot: Stoneclaw Totem is there to draw attacks. A totem has it before its first hit,
+    // as the first cast takes longer than an update.
+    static void CalmFireTotem(Player* player)
+    {
+        constexpr uint32 LESS_THREAT = 31745; // passive, all schools, no end
+        ObjectGuid const guid = player->m_SummonSlot[SUMMON_SLOT_TOTEM_FIRE];
+        if (!guid)
+            return;
+
+        Creature* totem = ObjectAccessor::GetCreature(*player, guid);
+        if (!totem || !totem->IsTotem() || !totem->IsAlive() || totem->HasAura(LESS_THREAT))
+            return;
+
+        if (Aura* aura = totem->AddAura(LESS_THREAT, totem))
+            if (AuraEffect* effect = aura->GetEffect(EFFECT_0))
+                effect->ChangeAmount(int32(std::lround((THREAT_OFF - 1.0f) * 100.0f)));
     }
 
     // As in WorldSession::HandleLootMoneyOpcode: items, remains and pickpocketing aren't shared
@@ -1104,7 +1129,7 @@ private:
     // The stat multiplier that should be in place: from buffs, times ours
     static float WantedStatPct(Player* player, uint8 stat)
     {
-        float const mult = stat == STAT_SPIRIT && State(player).healer ? HEALER_MANA : STATS_MULT;
+        float const mult = stat == STAT_SPIRIT ? SPIRIT_MULT : STATS_MULT;
         return mult * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_TOTAL_STAT_PERCENTAGE, [stat](AuraEffect const* aurEff)
         {
             return aurEff->GetMiscValue() == stat || aurEff->GetMiscValue() == -1;
@@ -1312,7 +1337,7 @@ private:
                     totems += aurEff->GetAmount() * 5000 / aurEff->GetAmplitude();
 
         int32 const natural = PlayerManaRegen::FromGear(player) - extra + auras + totems;
-        int32 const wanted = int32(std::max(0, natural) * ((State(player).healer ? HEALER_MANA : MANA_REGEN_MULT) - 1.0f));
+        int32 const wanted = int32(std::max(0, natural) * (MANA_REGEN_MULT - 1.0f));
         if (wanted == extra)
             return;
 
@@ -1550,11 +1575,14 @@ public:
         if (FISHING_NO_JUNK && &store == &LootTemplates_Fishing)
             SwapJunk(*loot, tab, store, lootMode, looter, personal);
 
+        bool const crafting = &store == &LootTemplates_Prospecting || &store == &LootTemplates_Milling;
+        uint32 const mult = crafting ? MATERIAL_MULT : GATHER_MULT;
+
         // Quest items are kept in another list. Gear, bags and unique items stay single.
         for (LootItem& item : loot->items)
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid))
                 if (proto->GetMaxStackSize() > 1 && proto->MaxCount <= 0)
-                    item.count = std::min<uint32>(item.count * MATERIAL_MULT, 255); // the core's limit for one line
+                    item.count = std::min<uint32>(item.count * mult, 255); // the core's limit for one line
     }
 
 private:

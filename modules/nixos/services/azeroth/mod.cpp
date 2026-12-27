@@ -46,7 +46,7 @@ constexpr int32 POTION_MANA    = 3;     // mana from potions: x3 (health from th
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
-constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only) and quest money, only outside dungeons and raids: x5
+constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, only outside dungeons and raids: x5
 constexpr float REPUTATION     = 5.0f;  // reputation from kills and quests, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests and spells: x2
@@ -547,6 +547,11 @@ public:
     void OnPlayerLootItem(Player* player, Item* item, uint32 count, ObjectGuid /*lootguid*/) override
     {
         GiveExtraCurrency(player, item, count);
+
+        // mod-junk-to-gold sells gray items in this same hook and pays the normal price itself. It comes
+        // after this module, by folder name, so the item still exists here.
+        if (item && item->GetTemplate()->Quality == ITEM_QUALITY_POOR && !player->GetMap()->IsDungeon())
+            GiveExtraMoney(player, item->GetTemplate()->SellPrice * count);
     }
 
     void OnPlayerCreateItem(Player* player, Item* item, uint32 count) override

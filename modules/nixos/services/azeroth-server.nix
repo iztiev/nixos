@@ -76,7 +76,11 @@ let
   # Module options as the server reads them from the environment: "Range1.Pct" is RANGE_1__PCT.
   botBrackets = [ 2 4 5 5 5 7 12 20 40 ];
   botBracketEnv = assert lib.foldl' (a: b: a + b) 0 botBrackets == 100;
-    { AC_PLAYERBOTS_LEVEL_BRACKETS_DYNAMIC_USE_DYNAMIC_DISTRIBUTION = "0"; }
+    {
+      AC_PLAYERBOTS_LEVEL_BRACKETS_DYNAMIC_USE_DYNAMIC_DISTRIBUTION = "0";
+      # Bots moved per step. More, and saving them holds up the database: logins hang for a minute.
+      AC_PLAYERBOTS_LEVEL_BRACKETS_FLAGGED_PROCESS_LIMIT = "2";
+    }
     // lib.mergeAttrsList (lib.concatMap (faction: lib.imap1 (i: pct: {
       "AC_PLAYERBOTS_LEVEL_BRACKETS_${faction}_RANGE_${toString i}__PCT" = toString pct;
     }) botBrackets) [ "ALLIANCE" "HORDE" ]);
@@ -170,6 +174,8 @@ let
         # Not cp -a: directories from the Nix store are read-only
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp
         install -Dm 0644 ${./azeroth/windfury.sql} modules/mod-double-damage/data/sql/db-world/mod_double_damage_windfury.sql
+        install -Dm 0644 ${./azeroth/start-bag.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_start_bag.sql
+        install -Dm 0644 ${./azeroth/chat-style-ru.txt} modules/mod-playerbot-chatter/data/style-examples-ru.txt
         write_env
         ./setup.sh
         touch .installed

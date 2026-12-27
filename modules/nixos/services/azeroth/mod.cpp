@@ -59,8 +59,9 @@ constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (jun
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged or parried
 
-// Bags a new character starts with, in every free bag slot (4, less a hunter's quiver).
+// Bags put in every free bag slot at login (4, less a hunter's quiver).
 // 23162 = Foror's Crate of Endless Resist Gear Storage: 36 slots, the most there is, for any class. 0 = off
+// Its required level is taken away in start-bag.sql: with one, it can't be equipped below that level.
 constexpr uint32 START_BAG = 23162;
 
 // Self-heal: the shaman's Riptide, which every client already has. For every class but the shaman,
@@ -475,7 +476,6 @@ public:
     DoubleDamagePlayerScript() : PlayerScript("DoubleDamagePlayerScript", {
         PLAYERHOOK_ON_LOAD_FROM_DB,
         PLAYERHOOK_ON_LOGIN,
-        PLAYERHOOK_ON_FIRST_LOGIN,
         PLAYERHOOK_ON_LOOT_ITEM,
         PLAYERHOOK_ON_CREATE_ITEM,
         PLAYERHOOK_ON_QUEST_REWARD_ITEM,
@@ -526,20 +526,7 @@ public:
 
         State(player).honorToday = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
         ApplyBonuses(player);
-    }
-
-    void OnPlayerFirstLogin(Player* player) override
-    {
-        if (!START_BAG || !IsMe(player))
-            return;
-
-        for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
-        {
-            uint16 dest;
-            if (!player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot)
-                && player->CanEquipNewItem(slot, dest, START_BAG, false) == EQUIP_ERR_OK)
-                player->EquipNewItem(dest, START_BAG, true);
-        }
+        FillBagSlots(player);
     }
 
     // Currency: only from these four sources. Not OnPlayerStoreNewItem, which also covers vendors and
@@ -731,6 +718,20 @@ private:
 
         Creature* creature = guid.IsCreatureOrVehicle() ? looter->GetMap()->GetCreature(guid) : nullptr;
         return creature && !creature->IsAlive();
+    }
+
+    static void FillBagSlots(Player* player)
+    {
+        if (!START_BAG)
+            return;
+
+        for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+        {
+            uint16 dest;
+            if (!player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot)
+                && player->CanEquipNewItem(slot, dest, START_BAG, false) == EQUIP_ERR_OK)
+                player->EquipNewItem(dest, START_BAG, true);
+        }
     }
 
     static void GiveExtraCurrency(Player* player, Item const* item, uint32 count)

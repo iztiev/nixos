@@ -98,10 +98,30 @@
     # default is 500. The rest follows the count.
     settings = {
       MAX_RANDOM_BOTS = "3000";
+      AHBOT_GUIDS = "3502";             # the character "Auctioneer" lists and buys in the auction house
+      AHBOT_MAX_ITEMS = "8000";         # per house; the project's 25000 is for items of all expansions
+      # The bots' chat, in Russian: Ollama on rhea, through the tunnel in hosts/rhea/wow-chat.nix.
+      # Quoted, for bash; the prompt has no " $ ` \ | or &, which setup.sh would trip over.
+      CHATTER_ENABLE = "1";
+      CHATTER_MODEL = "gemma4:12b-it-qat";
+      CHATTER_MAX_CONCURRENT = "1";     # as OLLAMA_NUM_PARALLEL there
+      CHATTER_SYSTEM_PROMPT = "\"${lib.replaceStrings [ "\n" ] [ " " ] (lib.trim
+        (builtins.readFile ../../modules/nixos/services/azeroth/chat-prompt-ru.txt))}\"";
+      CHATTER_STYLE_EXAMPLES_FILE = "/azerothcore/modules/mod-playerbot-chatter/data/style-examples-ru.txt";
+      CHATTER_REPLY_MAXLEN = "400";     # bytes: about 200 Russian letters
+      CHATTER_AMBIENT_MAX_PER_MIN = "4";
       MAP_UPDATE_THREADS = "6";         # of the container's 8 cores
       DB_BUFFER_POOL_SIZE = "4G";
       DB_BUFFER_POOL_INSTANCES = "4";
     };
+  };
+
+  # rhea's tunnel puts its Ollama on this machine's LAN address, where the server's containers
+  # reach it as host.docker.internal. The firewall keeps the LAN out: don't open 11434.
+  services.openssh.settings = {
+    GatewayPorts = "clientspecified";
+    ClientAliveInterval = 30;   # a dead tunnel frees the port after 90 s
+    ClientAliveCountMax = 3;
   };
 
   # Login and world, for the home network. Not forwarded on the router.

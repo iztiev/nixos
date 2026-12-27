@@ -112,6 +112,8 @@ let
           # come back faster: twice as fast with 50, down to 10 seconds.
           AC_RESPAWN_DYNAMIC_RATE_CREATURE = "25";
           AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "25";
+          # Mobs notice characters from 14 yards at the same level, not 20. For everyone, bots too.
+          AC_RATE_CREATURE_AGGRO = "0.7";
           # Auction bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.
           # At the next expansion raise it, for WotLK 200000.
           AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_ENABLED = "true";

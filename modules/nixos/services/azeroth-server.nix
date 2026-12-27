@@ -114,6 +114,8 @@ let
           AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "25";
           # Mobs notice characters from 14 yards at the same level, not 20. For everyone, bots too.
           AC_RATE_CREATURE_AGGRO = "0.7";
+          # Shooting and throwing use nothing up, for anyone. Some ammunition has to be there.
+          AC_INFINITE_AMMO_ENABLED = "1";
           # Auction bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.
           # At the next expansion raise it, for WotLK 200000.
           AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_ENABLED = "true";
@@ -177,6 +179,8 @@ let
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp
         install -Dm 0644 ${./azeroth/windfury.sql} modules/mod-double-damage/data/sql/db-world/mod_double_damage_windfury.sql
         install -Dm 0644 ${./azeroth/start-bag.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_start_bag.sql
+        install -Dm 0644 ${./azeroth/drakefire.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_drakefire.sql
+        install -Dm 0644 ${./azeroth/riding.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_riding.sql
         install -Dm 0644 ${./azeroth/chat-style-ru.txt} modules/mod-playerbot-chatter/data/style-examples-ru.txt
         write_env
         ./setup.sh

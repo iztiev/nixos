@@ -1,6 +1,8 @@
 #include "AllBattlegroundScript.h"
+#include "AllSpellScript.h"
 #include "DBCStores.h"
 #include "GameObject.h"
+#include "GameTime.h"
 #include "Group.h"
 #include "Item.h"
 #include "LootMgr.h"
@@ -11,6 +13,7 @@
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
+#include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SpellScript.h"
@@ -20,11 +23,13 @@
 #include "WorldPacket.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 // Characters, in any case. Filled in by Nix: services.azeroth-server.characters
 constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
@@ -55,12 +60,21 @@ constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battleg
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
 constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
-constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon and raid bosses is rolled when one of my characters is there: x2 items; 1 = off
+constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon, raid and world bosses is rolled when one of my characters is there: x2 items; 1 = off
+constexpr uint32 BOSS_REROLLS  = 8;     // tries to turn gear of the extra boss rolls that I can't use, or have, into gear that I can; 0 = off
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
 constexpr uint32 MATERIAL_MULT = 3;     // materials from gathering, disenchanting, prospecting and milling
 constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
+constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
+constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
+constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
+constexpr int32 FOOD_DURATION  = 3;     // elixirs, flasks and food buffs last x3
+constexpr bool  FOOD_SURVIVES  = true;  // and stay after death, for everyone on the server
+constexpr bool  NO_REAGENTS    = true;  // class spells need no reagents: ankhs, candles, soul shards. Crafting does.
+constexpr bool  NO_SICKNESS    = true;  // no resurrection sickness
+constexpr bool  TRACK_ALL      = true;  // Find Herbs, Minerals, Fish and Treasure stay on together, for everyone on the server
 constexpr bool  ALWAYS_HIT     = true;  // my attacks are never missed, dodged or parried
 
 // Bags put in every free bag slot at login (4, less a hunter's quiver).
@@ -501,6 +515,9 @@ public:
         PLAYERHOOK_ON_REPUTATION_CHANGE,
         PLAYERHOOK_ON_BEFORE_UPDATE_SKILL,
         PLAYERHOOK_ON_UPDATE_FISHING_SKILL,
+        PLAYERHOOK_ON_UPDATE_GATHERING_SKILL,
+        PLAYERHOOK_ON_UPDATE_CRAFTING_SKILL,
+        PLAYERHOOK_ON_PLAYER_RESURRECT,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
         PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE
     }) { }
@@ -587,6 +604,7 @@ public:
         ApplyBonuses(player);
         GiveExtraHonor(player);
         AllowAllProfessions(player);
+        FreeFromReagents(player);
 
         if (RAGE_PER_SEC > 0 && player->IsAlive() && player->IsInCombat() && player->HasActivePowerType(POWER_RAGE))
             player->ModifyPower(POWER_RAGE, RAGE_PER_SEC * 10); // the core stores rage x10
@@ -720,6 +738,24 @@ public:
         return false;
     }
 
+    void OnPlayerResurrect(Player* player, float /*restorePercent*/, bool& applySickness) override
+    {
+        if (NO_SICKNESS && IsMe(player))
+            applySickness = false;
+    }
+
+    // Herbs, ore, skins, locks
+    void OnPlayerUpdateGatheringSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32 /*green*/, uint32 /*yellow*/, uint32& gain) override
+    {
+        GainSkill(player, skillId, current, gray, gain);
+    }
+
+    // Recipes, smelting, enchanting and disenchanting
+    void OnPlayerUpdateCraftingSkill(Player* player, SkillLineAbilityEntry const* skill, uint32 current, uint32& gain) override
+    {
+        GainSkill(player, skill->SkillLine, current, skill->TrivialSkillLineRankHigh, gain);
+    }
+
     // Flat attack power bonuses
     void OnPlayerAfterUpdateAttackPowerAndDamage(Player* player, float& /*level*/, float& /*base*/, float& attPowerMod, float& /*mult*/, bool ranged) override
     {
@@ -729,6 +765,34 @@ public:
     }
 
 private:
+    // The game's own way, which the client knows too: a mask of class spells that need no reagents.
+    // Recipes aren't class spells. Glyphs write the mask anew, so it is checked again and again.
+    static void FreeFromReagents(Player* player)
+    {
+        if (!NO_REAGENTS)
+            return;
+
+        for (uint16 i = 0; i < 3; ++i)
+            if (player->GetUInt32Value(PLAYER_NO_REAGENT_COST_1 + i) != 0xFFFFFFFF)
+                player->SetUInt32Value(PLAYER_NO_REAGENT_COST_1 + i, 0xFFFFFFFF);
+
+        // Reincarnation looks for an ankh, or for the glyph that spares it
+        constexpr uint32 REINCARNATION = 20608;
+        constexpr uint32 GLYPH_OF_RENEWED_LIFE = 58059;
+        if (player->HasSpell(REINCARNATION) && player->IsAlive() && !player->HasAura(GLYPH_OF_RENEWED_LIFE))
+            player->AddAura(GLYPH_OF_RENEWED_LIFE, player);
+    }
+
+    // The hooks can't change the core's chance, so make a certain gain here and leave none for its own attempt
+    static void GainSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32& gain)
+    {
+        if (!SKILL_ALWAYS || current >= gray || !IsMe(player))
+            return;
+
+        player->UpdateSkillPro(skillId, 1000, gain);
+        gain = 0;
+    }
+
     // The core has no hook for threat, so scale what was gained since the last look.
     // At every update: players are updated before the creatures, which choose their targets after this.
     static void ScaleThreat(Player* player)
@@ -1282,7 +1346,7 @@ private:
 };
 
 // More ore, herbs, leather, fish, dust, gems and pigments when one of my characters gathers them,
-// and the loot of dungeon and raid bosses rolled again.
+// and the loot of dungeon, raid and world bosses rolled again.
 class DoubleDamageMiscScript : public MiscScript
 {
 public:
@@ -1298,8 +1362,11 @@ public:
             && DoubleDamageGlobalScript::IsForMe(looter, [](Player const*) { return true; }))
         {
             DoubleDamageGlobalScript::extraBossRoll = true;
+            std::size_t const first = loot->items.size();
             for (uint32 i = 1; i < BOSS_LOOT; ++i)
                 tab->Process(*loot, store, lootMode, looter, 0, true, personal);
+            if (BOSS_REROLLS)
+                PreferUseful(*loot, first, tab, store, lootMode, looter, personal);
             DoubleDamageGlobalScript::extraBossRoll = false;
             return;
         }
@@ -1317,11 +1384,10 @@ public:
 private:
     static bool IsBossLoot(Loot const& loot, LootStore const& store, Player* looter)
     {
-        if (!looter->GetMap()->IsDungeon()) // raids too
-            return false;
+        bool const dungeon = looter->GetMap()->IsDungeon(); // raids too
 
         if (&store == &LootTemplates_Gameobject)
-            return loot.sourceGameObject && std::find(std::begin(BOSS_CHESTS), std::end(BOSS_CHESTS),
+            return dungeon && loot.sourceGameObject && std::find(std::begin(BOSS_CHESTS), std::end(BOSS_CHESTS),
                 loot.sourceGameObject->GetEntry()) != std::end(BOSS_CHESTS);
 
         if (&store != &LootTemplates_Creature)
@@ -1331,9 +1397,119 @@ private:
         if (!boss)
             return false;
 
+        if (!dungeon) // Azuregos, Kazzak, the four dragons, Doomwalker
+            return boss->isWorldBoss();
+
         uint32 const rank = boss->GetCreatureTemplate()->rank;
         return boss->IsDungeonBoss() || boss->isWorldBoss() || rank == CREATURE_ELITE_RARE || rank == CREATURE_ELITE_RAREELITE
             || std::find(std::begin(MORE_BOSSES), std::end(MORE_BOSSES), boss->GetCreatureTemplate()->Entry) != std::end(MORE_BOSSES);
+    }
+
+    // From the item number first on: gear that none of my characters here can use, or that they have, is
+    // exchanged for gear that one can, from the same loot rolled again. Never for better quality, so
+    // that rare drops stay rare.
+    static void PreferUseful(Loot& loot, std::size_t first, LootTemplate const* tab, LootStore const& store, uint16 lootMode,
+        Player* looter, bool personal)
+    {
+        auto const useful = [looter](ItemTemplate const* proto)
+        {
+            return DoubleDamageGlobalScript::IsForMe(looter, [proto](Player const* me) { return IsUseful(me, proto); });
+        };
+        // Items with conditions, one for each player or of the other faction are counted in other ways
+        auto const plain = [looter, &loot](LootItem const& item)
+        {
+            return item.conditions.empty() && !item.freeforall && item.AllowedForPlayer(looter, loot.sourceWorldObjectGUID);
+        };
+
+        for (uint32 i = 0; i < BOSS_REROLLS; ++i)
+        {
+            std::vector<std::size_t> useless;
+            for (std::size_t slot = first; slot < loot.items.size(); ++slot)
+                if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(loot.items[slot].itemid);
+                    proto && IsGear(proto) && plain(loot.items[slot]) && !useful(proto))
+                    useless.push_back(slot);
+            if (useless.empty())
+                return;
+
+            Loot again;
+            again.lootOwnerGUID = loot.lootOwnerGUID;
+            again.sourceWorldObjectGUID = loot.sourceWorldObjectGUID;
+            again.sourceGameObject = loot.sourceGameObject;
+            tab->Process(again, store, lootMode, looter, 0, true, personal);
+
+            for (LootItem const& item : again.items)
+            {
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid);
+                if (!proto || !IsGear(proto) || !plain(item) || !useful(proto)
+                    || std::any_of(loot.items.begin(), loot.items.end(), [&item](LootItem const& other) { return other.itemid == item.itemid; }))
+                    continue;
+
+                auto const slot = std::find_if(useless.begin(), useless.end(), [&loot, proto](std::size_t index)
+                {
+                    return sObjectMgr->GetItemTemplate(loot.items[index].itemid)->Quality >= proto->Quality;
+                });
+                if (slot == useless.end())
+                    continue;
+
+                uint32 const index = loot.items[*slot].itemIndex;
+                loot.items[*slot] = item;
+                loot.items[*slot].itemIndex = index;
+                useless.erase(slot);
+            }
+        }
+    }
+
+    // Armor, weapons, and the tokens that some classes exchange for them
+    static bool IsGear(ItemTemplate const* proto)
+    {
+        return proto->Class == ITEM_CLASS_ARMOR || proto->Class == ITEM_CLASS_WEAPON
+            || (uint32(proto->AllowableClass) & CLASSMASK_ALL_PLAYABLE) != CLASSMASK_ALL_PLAYABLE;
+    }
+
+    static bool IsUseful(Player const* me, ItemTemplate const* proto)
+    {
+        if (!(uint32(proto->AllowableClass) & me->getClassMask()) || !(uint32(proto->AllowableRace) & me->getRaceMask()))
+            return false;
+
+        if (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON)
+            return true; // a token
+
+        if (me->HasItemCount(proto->ItemId, 1, true))
+            return false;
+
+        bool const armorType = proto->Class == ITEM_CLASS_ARMOR && proto->InventoryType != INVTYPE_CLOAK
+            && proto->SubClass >= ITEM_SUBCLASS_ARMOR_CLOTH && proto->SubClass <= ITEM_SUBCLASS_ARMOR_PLATE;
+        if (armorType)
+        {
+            // The class's own armor and the type below it, which casters among them wear; for a rogue only leather
+            uint32 const best = ArmorType(me);
+            return proto->SubClass == best
+                || (proto->SubClass + 1 == best && me->getClass() != CLASS_ROGUE);
+        }
+
+        uint32 const skill = proto->GetSkill(); // weapons and shields; cloaks are cloth
+        return !skill || GetSkillRaceClassInfo(skill, me->getRace(), me->getClass());
+    }
+
+    static uint32 ArmorType(Player const* me)
+    {
+        bool const adult = me->GetLevel() >= 40;
+        switch (me->getClass())
+        {
+            case CLASS_WARRIOR:
+            case CLASS_PALADIN:
+                return adult ? ITEM_SUBCLASS_ARMOR_PLATE : ITEM_SUBCLASS_ARMOR_MAIL;
+            case CLASS_DEATH_KNIGHT:
+                return ITEM_SUBCLASS_ARMOR_PLATE;
+            case CLASS_HUNTER:
+            case CLASS_SHAMAN:
+                return adult ? ITEM_SUBCLASS_ARMOR_MAIL : ITEM_SUBCLASS_ARMOR_LEATHER;
+            case CLASS_ROGUE:
+            case CLASS_DRUID:
+                return ITEM_SUBCLASS_ARMOR_LEATHER;
+            default:
+                return ITEM_SUBCLASS_ARMOR_CLOTH;
+        }
     }
 
     // Bosses that the core doesn't mark as such: Scarlet Commander Mograine, Princess Moira Bronzebeard, Goraluk Anvilcrack
@@ -1469,6 +1645,116 @@ public:
     }
 };
 
+// Elixirs, flasks and what food leaves behind; not eating and drinking themselves
+static bool IsFoodBuff(SpellInfo const* spell)
+{
+    // Food buffs without the attribute, and elixirs in neither of the two groups
+    static constexpr uint32 OTHERS[] =
+    {
+        18125, 18191, 18192, 18193, 18194, 18222, 22730, 25661, 43730, 46687, 25037, 25722, 25804,
+        6512, 7178, 11374, 11389, 11407, 12608, 22807, 28489, 28496
+    };
+
+    return sSpellMgr->IsSpellMemberOfSpellGroup(spell->Id, SPELL_GROUP_ELIXIR_BATTLE)
+        || sSpellMgr->IsSpellMemberOfSpellGroup(spell->Id, SPELL_GROUP_ELIXIR_GUARDIAN)
+        || std::find(std::begin(OTHERS), std::end(OTHERS), spell->Id) != std::end(OTHERS)
+        || (spell->HasAttribute(SPELL_ATTR2_RETAIN_ITEM_CAST) && spell->GetDuration() >= 5 * MINUTE * IN_MILLISECONDS);
+}
+
+class DoubleDamageAllSpellScript : public AllSpellScript
+{
+public:
+    DoubleDamageAllSpellScript() : AllSpellScript("DoubleDamageAllSpellScript", {
+        ALLSPELLHOOK_ON_CALC_MAX_DURATION,
+        ALLSPELLHOOK_ON_CAST,
+        ALLSPELLHOOK_ON_IS_AURA_EXCLUSIVE_BY_SPECIFIC_WITH
+    }) { }
+
+    void OnCalcMaxDuration(Aura const* aura, int32& maxDuration) override
+    {
+        if (FOOD_DURATION == 1 || maxDuration <= 0 || aura->GetType() != UNIT_AURA_TYPE)
+            return;
+
+        Unit const* owner = aura->GetUnitOwner();
+        if (owner && owner->IsPlayer() && IsMe(owner->ToPlayer()) && IsFoodBuff(aura->GetSpellInfo()))
+            maxDuration *= FOOD_DURATION;
+    }
+
+    // The cooldown has started by now, here and in the client
+    void OnSpellCast(Spell* /*spell*/, Unit* caster, SpellInfo const* spell, bool /*skipCheck*/) override
+    {
+        constexpr uint32 HEARTHSTONE_SPELL = 8690;
+        bool const hearthstone = HEARTHSTONE && spell->Id == HEARTHSTONE_SPELL;
+        if (!hearthstone && !(CRAFT_COOLDOWN && spell->HasAttribute(SPELL_ATTR0_IS_TRADESKILL)))
+            return;
+
+        Player* player = caster ? caster->ToPlayer() : nullptr;
+        if (!player || !IsMe(player))
+            return;
+
+        uint32 const left = player->GetSpellHistory()->GetRemainingCooldown(spell->Id);
+        uint32 const wanted = hearthstone ? HEARTHSTONE * MINUTE * IN_MILLISECONDS
+            : std::min<uint32>(CRAFT_COOLDOWN * MINUTE * IN_MILLISECONDS, uint64(left) * CRAFT_COOLDOWN / (24 * 60));
+        if (wanted < left)
+            SetCooldown(player, spell->Id, wanted);
+    }
+
+    // The core lets one tracking ability be on at a time. The client shows all that are.
+    void OnIsAuraExclusiveBySpecificWith(SpellInfo const* spell, SpellInfo const* other, bool& isExclusive) override
+    {
+        // A hunter's tracking of creatures still turns off, and is turned off by, everything else
+        if (TRACK_ALL && isExclusive && spell->HasAura(SPELL_AURA_TRACK_RESOURCES) && other->HasAura(SPELL_AURA_TRACK_RESOURCES))
+            isExclusive = false;
+    }
+
+private:
+    static void SetCooldown(Player* player, uint32 spellId, uint32 milliseconds)
+    {
+        SpellHistory* history = player->GetSpellHistory();
+        auto const running = history->GetSpellCooldowns().find(spellId);
+        if (running == history->GetSpellCooldowns().end())
+            return;
+
+        uint32 const itemId = running->second.ItemId;
+        uint32 const category = running->second.CategoryId;
+        history->ResetCooldown(spellId, true); // in the client as well, for the whole category
+
+        auto const now = GameTime::GetSystemTime();
+        auto const end = now + std::chrono::milliseconds(milliseconds);
+        history->AddCooldown(spellId, itemId, end, category, category ? end : now);
+
+        // All transmutes share one: the client has to be told of each
+        PacketCooldowns cooldowns;
+        cooldowns[spellId] = milliseconds;
+        if (auto const spells = sSpellsByCategoryStore.find(category); category && spells != sSpellsByCategoryStore.end())
+            for (auto const& [fromItem, other] : spells->second)
+                if (!fromItem && !itemId && player->HasSpell(other))
+                    cooldowns[other] = milliseconds;
+
+        WorldPacket packet;
+        player->BuildCooldownPacket(packet, SPELL_COOLDOWN_FLAG_NONE, cooldowns);
+        player->SendDirectMessage(&packet);
+    }
+};
+
+// Food and elixirs stay after death. At startup, since the core loads the groups of elixirs after
+// its last hook for changing spells.
+class DoubleDamageWorldScript : public WorldScript
+{
+public:
+    DoubleDamageWorldScript() : WorldScript("DoubleDamageWorldScript", { WORLDHOOK_ON_STARTUP }) { }
+
+    void OnStartup() override
+    {
+        if (!FOOD_SURVIVES)
+            return;
+
+        for (uint32 id = 0; id < sSpellMgr->GetSpellInfoStoreSize(); ++id)
+            if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && IsFoodBuff(spell))
+                const_cast<SpellInfo*>(spell)->AttributesEx3 |= SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD;
+    }
+};
+
 void Addmod_double_damageScripts()
 {
     RegisterSpellScript(spell_dd_windfury_weapon);
@@ -1478,4 +1764,6 @@ void Addmod_double_damageScripts()
     new DoubleDamageGlobalScript();
     new DoubleDamageMiscScript();
     new DoubleDamageBattlegroundScript();
+    new DoubleDamageAllSpellScript();
+    new DoubleDamageWorldScript();
 }

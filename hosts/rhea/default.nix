@@ -6,7 +6,6 @@
   imports = [
     ./hardware-configuration.nix
     ./disko.nix
-    ./wow-chat.nix   # Ollama, for the bots' chat on gaia's WoW server
   ];
 
   nixpkgs.hostPlatform = "x86_64-linux";

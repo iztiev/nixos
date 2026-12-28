@@ -126,6 +126,21 @@ let
           AC_VISIBILITY_DISTANCE_CONTINENTS = "120";
           # Shooting and throwing use nothing up, for anyone. Some ammunition has to be there.
           AC_INFINITE_AMMO_ENABLED = "1";
+          # Auction house bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.
+          # At the next expansion raise it, for WotLK 200000.
+          AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_ENABLED = "true";
+          AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_MAX_ITEM_ID = "21839";
+          # Prospecting and milling raise their professions too, for anyone: off by default
+          AC_SKILL_CHANCE_PROSPECTING = "1";
+          AC_SKILL_CHANCE_MILLING = "1";
+          # Battlegrounds give x1.5 experience like everything else, for anyone
+          AC_RATE_XP_BATTLEGROUND_KILL_AV = "1.5";
+          AC_RATE_XP_BATTLEGROUND_KILL_WSG = "1.5";
+          AC_RATE_XP_BATTLEGROUND_KILL_AB = "1.5";
+          AC_RATE_XP_BATTLEGROUND_KILL_EOTS = "1.5";
+          AC_RATE_XP_BATTLEGROUND_KILL_SOTA = "1.5";
+          AC_RATE_XP_BATTLEGROUND_KILL_IC = "1.5";
+          AC_RATE_XP_BATTLEGROUND_BONUS = "1.5";
         } // botBracketEnv;
       };
     };
@@ -344,7 +359,10 @@ in
 
       WGBOTS_ENABLE = "0";              # no PvP
       ARENAROSTER_ENABLE = "0";
-      AHBOT_GUIDS = "";                 # no auction house bot
+      # Auction house bot: the guid (acore_characters.characters) of a character made only for it,
+      # never one that is played nor a bot. Empty = off. Set it in the host's settings.
+      AHBOT_GUIDS = "";
+      AHBOT_MAX_ITEMS = "25000";        # listings per house, of three; addons can scan 55000 at most
       CHATTER_ENABLE = "0";
       LORE_ENABLE = "0";
       WEBREG_ADMIN_PASS = "";           # empty: no registration site

@@ -20,6 +20,7 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "ReputationMgr.h"
+#include "SkillDiscovery.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -81,7 +82,7 @@ constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
 constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon, raid and world bosses is rolled when one of my characters is there: x2 items; 1 = off
 constexpr uint32 BOSS_REROLLS  = 8;     // tries to turn gear of the extra boss rolls that I can't use, or have, into gear that I can; 0 = off
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
-constexpr uint32 GATHER_MULT   = 1;     // ore, herbs, skins, fish and disenchanting; 1 = as it is
+constexpr uint32 GATHER_MULT   = 3;     // ore, herbs, skins, fish and disenchanting: x3; 1 = as it is
 constexpr uint32 MATERIAL_MULT = 3;     // materials from prospecting and milling
 constexpr uint32 SKILL_MULT    = 10;    // weapon and defense skill gains: x10 (10 points instead of 1)
 constexpr bool  SKILL_EVERY_HIT = true; // each swing or shot raises the weapon skill, each attack on me defense; false = by chance, as it is
@@ -92,6 +93,7 @@ constexpr uint32 FISHING_BITE_MAX = 5;  // and at most this; 0 = as it is
 constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: still fish, not junk. Skulls and slime are swapped for fish.
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
 constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profession, cooking, first aid, fishing and lockpicking too, instead of 1 (fish need FISHING_ALWAYS)
+constexpr uint32 DISCOVERY_MULT = 10;   // chance to discover a recipe while crafting (alchemy, inscription): x10; 1 = as it is
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
@@ -1203,6 +1205,16 @@ public:
         if (IsMe(player))
             gain *= PROFESSION_SKILL;
         GainSkill(player, skill->SkillLine, current, skill->TrivialSkillLineRankHigh, gain);
+
+        // The core has just made its own try to discover a recipe; these are the other nine
+        SpellInfo const* craft = IsMe(player) ? sSpellMgr->GetSpellInfo(skill->Spell) : nullptr;
+        if (craft && craft->Mechanic == MECHANIC_DISCOVERY)
+            for (uint32 i = 1; i < DISCOVERY_MULT; ++i)
+                if (uint32 const recipe = GetSkillDiscoverySpell(skill->SkillLine, skill->Spell, player))
+                {
+                    player->learnSpell(recipe);
+                    break;
+                }
     }
 
     // Flat attack power bonuses

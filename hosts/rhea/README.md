@@ -249,7 +249,7 @@ azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for
   bots; among them x6 looted money, quest money, gray items and vendor sales,
   x5 reputation, x3 honor,
   x2 badges and other tokens, x3 mana from potions, certain quest item drops, x3 gathered materials,
-  x3 recipe drops, rare mounts at 15% or more, four 36-slot bags for a new character,
+  x3 recipe drops, x10 recipe discoveries, rare mounts at 15% or more, four 36-slot bags for a new character,
   x10 weapon and defense skill gains with every attack, three skill points at a time in every profession and lockpicking, all primary professions instead of two, x2
   damage, half as long control effects outside dungeons and raids, and the
   shaman's Riptide as a self-heal. Classes other than warrior also get a protection warrior's

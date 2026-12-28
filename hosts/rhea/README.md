@@ -242,7 +242,7 @@ azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for
 ```
 
 - **Limits:** cores 4-7 (half of the CPU), 10 GB for the world and 4 GB for the database
-  (`cpuset`, `memory`). Pinning works only after a reboot following the first rebuild.
+  (`cpuset`, `memory`).
 - **First setup:** the secret `azeroth-db-password` must be in `secrets/hosts/rhea.yaml` before the
   rebuild. Don't interrupt the first start: it fills the bots' database.
 - **Bonuses** (`azeroth/mod.cpp`) go to the characters in `hosts/rhea/default.nix`, not to

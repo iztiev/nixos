@@ -37,8 +37,8 @@
 #                       have to compile them again
 #
 # The start/stop unit is a system one, running as iztiev, ordered after his
-# user manager: at shutdown the server stops first (bots need up to 2 minutes
-# to save) and only then the user manager with the containers and Podman.
+# user manager: at shutdown the server stops first (it gets up to 10
+# minutes to save) and only then the user manager with the containers and Podman.
 #
 # Network: 3724 (login) and 8085 (world). Nothing is opened in the firewall
 # here: the host opens them for the home network, while the mesh VPN needs
@@ -48,8 +48,8 @@
 #
 # Limits (cpuset, memory) hold for the running containers, not for the
 # compilation, which build-jobs.patch limits. Pinning to cores needs the cpuset
-# controller in the user's cgroup, which systemd doesn't delegate by itself:
-# after it is first turned on, reboot before azeroth setup.
+# controller in the user's cgroup, which systemd doesn't delegate by itself
+# (user@ below); on rhea that took effect with the rebuild, without a reboot.
 #
 # Secret, in secrets/hosts/<host>.yaml: azeroth-db-password, letters and digits
 # only (it ends up in shell, SQL and ;-separated strings). MySQL keeps the one
@@ -201,7 +201,7 @@ let
           ;;
         stop)
           need_installed
-          "$root/stop.sh"
+          "$root/stop.sh" 600   # seconds to save; killed after that, losing what is queued
           ;;
         backup)
           need_installed
@@ -395,7 +395,7 @@ in
           exec ${lib.getExe azeroth} stop
         '';
         TimeoutStartSec = "15min";
-        TimeoutStopSec = "4min";
+        TimeoutStopSec = "12min";   # longer than azeroth stop waits
       };
     };
 

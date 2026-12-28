@@ -91,7 +91,7 @@ constexpr uint32 FISHING_BITE_MIN = 3;  // seconds from the cast to the bite, in
 constexpr uint32 FISHING_BITE_MAX = 5;  // and at most this; 0 = as it is
 constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: still fish, not junk. Skulls and slime are swapped for fish.
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
-constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profession, cooking, first aid and fishing too, instead of 1 (fish need FISHING_ALWAYS)
+constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profession, cooking, first aid, fishing and lockpicking too, instead of 1 (fish need FISHING_ALWAYS)
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
@@ -1192,7 +1192,7 @@ public:
     // Herbs, ore, skins, locks
     void OnPlayerUpdateGatheringSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32 /*green*/, uint32 /*yellow*/, uint32& gain) override
     {
-        if (IsMe(player) && skillId != SKILL_LOCKPICKING)
+        if (IsMe(player))
             gain *= PROFESSION_SKILL;
         GainSkill(player, skillId, current, gray, gain);
     }

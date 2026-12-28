@@ -70,7 +70,7 @@ constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from th
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
-constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, only outside dungeons and raids: x5
+constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, everywhere: x5
 constexpr float SELL_MULT      = 5.0f;  // what vendors pay for items no vendor sells, unless crafted, a gem or bought at auction (see SellsForMore): x5; 1 = off
 constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and battlegrounds, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
@@ -880,7 +880,7 @@ public:
 
         // mod-junk-to-gold sells gray items in this same hook and pays the normal price itself. It comes
         // after this module, by folder name, so the item still exists here.
-        if (item && item->GetTemplate()->Quality == ITEM_QUALITY_POOR && !player->GetMap()->IsDungeon())
+        if (item && item->GetTemplate()->Quality == ITEM_QUALITY_POOR)
             GiveExtraMoney(player, item->GetTemplate()->SellPrice * count);
     }
 
@@ -959,7 +959,7 @@ public:
     // loot->gold is left alone, or the bots would get more too. A bot may be the one looting.
     void OnPlayerBeforeLootMoney(Player* looter, Loot* loot) override
     {
-        if (!loot->gold || looter->GetMap()->IsDungeon()) // IsDungeon covers raids too
+        if (!loot->gold)
             return;
 
         Group* group = IsSharedLoot(looter) ? looter->GetGroup() : nullptr;
@@ -1058,7 +1058,7 @@ public:
     // OnPlayerQuestComputeXP is also called each time a quest window opens.
     void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
     {
-        if (!IsMe(player) || player->GetMap()->IsDungeon())
+        if (!IsMe(player))
             return;
 
         int32 money = quest->GetRewOrReqMoney(player->GetLevel());

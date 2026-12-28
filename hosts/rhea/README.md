@@ -246,7 +246,8 @@ azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for
 - **First setup:** the secret `azeroth-db-password` must be in `secrets/hosts/rhea.yaml` before the
   rebuild. Don't interrupt the first start: it fills the bots' database.
 - **Bonuses** (`azeroth/mod.cpp`) go to the characters in `hosts/rhea/default.nix`, not to
-  bots; among them x5 looted and quest money outside dungeons and raids, x5 reputation, x3 honor,
+  bots; among them x5 looted money, quest money and gray items,
+  x5 reputation, x3 honor,
   x2 badges and other tokens, x3 mana from potions, certain quest item drops, x3 gathered materials,
   x3 recipe drops, rare mounts at 15% or more, four 36-slot bags for a new character,
   x2 weapon and defense skill gains, a fishing point for every fish caught, all primary professions instead of two, x1.5

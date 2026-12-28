@@ -126,10 +126,6 @@ let
           AC_VISIBILITY_DISTANCE_CONTINENTS = "120";
           # Shooting and throwing use nothing up, for anyone. Some ammunition has to be there.
           AC_INFINITE_AMMO_ENABLED = "1";
-          # Auction bot (on once AHBOT_GUIDS is set): Vanilla items only, TBC's begin at id 21840.
-          # At the next expansion raise it, for WotLK 200000.
-          AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_ENABLED = "true";
-          AC_AUCTION_HOUSE_BOT_LISTED_ITEM_IDRESTRICT_MAX_ITEM_ID = "21839";
         } // botBracketEnv;
       };
     };
@@ -345,6 +341,7 @@ in
 
       WGBOTS_ENABLE = "0";              # no PvP
       ARENAROSTER_ENABLE = "0";
+      AHBOT_GUIDS = "";                 # no auction house bot
       CHATTER_ENABLE = "0";
       LORE_ENABLE = "0";
       WEBREG_ADMIN_PASS = "";           # empty: no registration site

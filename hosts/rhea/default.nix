@@ -99,10 +99,6 @@
     # default is 500. The rest follows the count.
     settings = {
       MAX_RANDOM_BOTS = "2000";
-      # The auction house bot needs a character to trade as. Once there is one,
-      # its guid (acore_characters.characters) goes here, then azeroth setup:
-      # AHBOT_GUIDS = "";
-      AHBOT_MAX_ITEMS = "8000";         # per house; the project's 25000 is for items of all expansions
     };
   };
 

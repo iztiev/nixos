@@ -222,3 +222,37 @@ fc-list | grep Izosevka       # Izosevka font present
 claude --version              # Claude Code available
 tailscale status              # in the mesh VPN with thea and xraya (docs/mesh-vpn.md)
 ```
+
+---
+
+## WoW server
+
+A private 3.3.5a server with bots (`modules/nixos/services/azeroth-server.nix`), for
+playing on rhea itself: `set realmlist 127.0.0.1` in the client. It starts and stops with rhea; `azeroth stop`
+frees its memory and cores until the next boot. The project's clone is `~/Games/azeroth`; `nixos-rebuild` never compiles or restarts it.
+
+```bash
+wow                          # tmux session for the commands below: attach, or create it
+azeroth setup                # in there: install, or apply changed settings/characters (compiles)
+azeroth start                # stop, status, logs
+azeroth console              # account create <login> <password>; leave with Ctrl-P Ctrl-Q
+azeroth backup               # also daily at 04:30, the last 14 in ~/Games/azeroth/backups
+azeroth restore ~/Games/azeroth/backups/acore-<date>.tar
+azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for the client
+```
+
+- **Limits:** cores 4-7 (half of the CPU), 10 GB for the world and 4 GB for the database
+  (`cpuset`, `memory`). Pinning works only after a reboot following the first rebuild.
+- **First setup:** the secret `azeroth-db-password` must be in `secrets/hosts/rhea.yaml` before the
+  rebuild. Don't interrupt the first start: it fills the bots' database.
+- **Bonuses** (`azeroth/mod.cpp`) go to the characters in `hosts/rhea/default.nix`, not to
+  bots; among them x5 looted and quest money outside dungeons and raids, x5 reputation, x3 honor,
+  x2 badges and other tokens, x3 mana from potions, certain quest item drops, x3 gathered materials,
+  x3 recipe drops, rare mounts at 15% or more, four 36-slot bags for a new character,
+  x2 weapon and defense skill gains, a fishing point for every fish caught, all primary professions instead of two, x1.5
+  damage, half as long control effects outside dungeons and raids, and the
+  shaman's Riptide as a self-heal. Classes other than warrior also get a protection warrior's
+  armor, casts that hits don't delay, and a tenth of the threat.
+- Gear doesn't lose durability, and raids reset every day at 04:00 UTC (09:00 in Almaty), for anyone.
+- **Never** `docker compose down -v` in there: it deletes the characters.
+- The backups are on rhea's own disk only, and contain the database password.

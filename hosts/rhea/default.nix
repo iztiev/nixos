@@ -77,6 +77,35 @@
     useNvidiaGpu = true;
   };
 
+  # Containers of the WoW server outlive a logout: without linger the user
+  # manager would take them down with it, unsaved.
+  users.users.iztiev.linger = true;
+
+  # ── WoW server (modules/nixos/services/azeroth-server.nix) ──
+  # Installed by hand after a rebuild: azeroth setup, in tmux (see README.md)
+  services.azeroth-server = {
+    enable = true;
+    address = "127.0.0.1";   # played on this machine only; nothing is opened in the firewall
+    characters = [
+      "iztiev" "izzy" "izzysh" "izzyw" "izzyp" "izzydk" "izzydr" "izzyh" "izzypa" "izzyr"
+    ];
+    # Half of the 7800X3D: cores 4-7 with their second threads. The other four
+    # stay free for the game and the desktop. With 3000 bots the world server
+    # took 2.4 cores on average and 6.7 GB at most.
+    cpuset = "4-7,12-15";
+    memory.world = "10g";
+    memory.database = "4g";
+    # About 100 bots per faction for every ten levels or so; the module's
+    # default is 500. The rest follows the count.
+    settings = {
+      MAX_RANDOM_BOTS = "2000";
+      # The auction house bot needs a character to trade as. Once there is one,
+      # its guid (acore_characters.characters) goes here, then azeroth setup:
+      # AHBOT_GUIDS = "";
+      AHBOT_MAX_ITEMS = "8000";         # per house; the project's 25000 is for items of all expansions
+    };
+  };
+
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): rhea.ts.iztiev.dev ──
   services.tailnet.enable = true;
 

@@ -86,29 +86,6 @@
   services.podman-custom.enable = true;
   users.users.iztiev.linger = true;
 
-  # ── WoW server (modules/nixos/services/azeroth-server.nix) ──
-  # Installed by hand after a rebuild: azeroth setup, in tmux
-  services.azeroth-server = {
-    enable = true;
-    address = "192.168.100.100";   # played from Windows, which is not in the mesh VPN
-    characters = [
-      "iztiev" "izzy" "izzysh" "izzyw" "izzyp" "izzydk" "izzydr" "izzyh" "izzypa" "izzyr"
-    ];
-    # About 100 bots per faction for every ten levels or so; the module's
-    # default is 500. The rest follows the count.
-    settings = {
-      MAX_RANDOM_BOTS = "2000";
-      AHBOT_GUIDS = "3502";             # the character "Auctioneer" lists and buys in the auction house
-      AHBOT_MAX_ITEMS = "8000";         # per house; the project's 25000 is for items of all expansions
-      MAP_UPDATE_THREADS = "6";         # of the container's 8 cores
-      DB_BUFFER_POOL_SIZE = "4G";
-      DB_BUFFER_POOL_INSTANCES = "4";
-    };
-  };
-
-  # Login and world, for the home network. Not forwarded on the router.
-  networking.firewall.allowedTCPPorts = [ 3724 8085 ];
-
   # ── Mesh VPN (modules/nixos/services/tailnet.nix): gaia.ts.iztiev.dev ──
   # A server: reaches the other servers, and iztiev's machines reach it
   services.tailnet = {

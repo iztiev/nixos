@@ -1,9 +1,9 @@
-# A private WoW 3.3.5a server (AzerothCore with playerbots), on gaia: one
+# A private WoW 3.3.5a server (AzerothCore with playerbots), on rhea: one
 # player, the rest of the world is bots.
 #
 # Built and configured by the scripts of
 # https://github.com/lathcf/azerothcore-playerbots-docker-automated, in a
-# clone at ~/azeroth (rev below). Nix brings what surrounds them: the
+# clone at ~/Games/azeroth (rev below). Nix brings what surrounds them: the
 # `azeroth` command, the settings (.env), our game module
 # (azeroth/mod.cpp), start and stop, the daily backup. The clone and
 # the container volumes are mutable state, outside Nix.
@@ -46,6 +46,11 @@
 # `address`, so clients must be able to reach that one. MySQL is on 127.0.0.1.
 # In the client: set realmlist <address>
 #
+# Limits (cpuset, memory) hold for the running containers, not for the
+# compilation, which build-jobs.patch limits. Pinning to cores needs the cpuset
+# controller in the user's cgroup, which systemd doesn't delegate by itself:
+# after it is first turned on, reboot before azeroth setup.
+#
 # Secret, in secrets/hosts/<host>.yaml: azeroth-db-password, letters and digits
 # only (it ends up in shell, SQL and ;-separated strings). MySQL keeps the one
 # it was created with: changing the secret later breaks the connection.
@@ -54,7 +59,7 @@ let
   cfg = config.services.azeroth-server;
   user = "iztiev";
   uid = "1000";
-  root = "/home/${user}/azeroth";
+  root = "/home/${user}/Games/azeroth";
   hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
 
   repo = "https://github.com/lathcf/azerothcore-playerbots-docker-automated";
@@ -86,13 +91,15 @@ let
     }) botBrackets) [ "ALLIANCE" "HORDE" ]);
 
   keepId = { userns_mode = "keep-id:uid=1000,gid=1000"; };
+  pinned = lib.optionalAttrs (cfg.cpuset != null) { inherit (cfg) cpuset; };
+  memoryLimit = limit: lib.optionalAttrs (limit != null) { mem_limit = limit; };
   composePodman = (pkgs.formats.yaml { }).generate "docker-compose.podman.yml" {
     services = {
-      ac-db-import = keepId;
+      ac-database = pinned // memoryLimit cfg.memory.database;
+      ac-db-import = keepId // pinned;
       ac-client-data-init = keepId;
-      ac-authserver = keepId;
-      ac-worldserver = keepId // {
-        cpus = 8;   # the rest is for other work
+      ac-authserver = keepId // pinned;
+      ac-worldserver = keepId // pinned // memoryLimit cfg.memory.world // {
         # Over worldserver.conf, for settings the project's .env doesn't have.
         # Gear doesn't wear out, for anyone.
         environment = {
@@ -262,6 +269,24 @@ in
       '';
     };
 
+    cpuset = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "4-7,12-15";
+      description = "CPUs the server may use, as in lscpu -e; null: all. Applied by `azeroth setup`.";
+    };
+
+    memory = lib.genAttrs [ "world" "database" ] (name: lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "10g";
+      description = ''
+        Most memory for the ${name} container, which is killed if it needs more;
+        null: no limit. The database's must be well over DB_BUFFER_POOL_SIZE.
+        Applied by `azeroth setup`.
+      '';
+    });
+
     settings = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
@@ -340,6 +365,12 @@ in
         lib.mapAttrsToList (k: v: "${k}=${v}") cfg.settings
         ++ [ "DOCKER_DB_ROOT_PASSWORD=${config.sops.placeholder.azeroth-db-password}" ]
       );
+    };
+
+    # systemd's own list is cpu, memory and pids
+    systemd.services."user@" = lib.mkIf (cfg.cpuset != null) {
+      overrideStrategy = "asDropin";
+      serviceConfig.Delegate = "cpu cpuset io memory pids";
     };
 
     services.podman-custom.pruneFilters = [ "label!=${projectLabel}" ];

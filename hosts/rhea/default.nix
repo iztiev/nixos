@@ -99,6 +99,7 @@
     # default is 500. The rest follows the count.
     settings = {
       MAX_RANDOM_BOTS = "3000";
+      AHBOT_GUIDS = "3503";   # the character "Auctioneer", on an account of its own: stocks the auction houses
     };
   };
 

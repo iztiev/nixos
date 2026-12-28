@@ -83,7 +83,7 @@ constexpr uint32 BOSS_REROLLS  = 8;     // tries to turn gear of the extra boss 
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
 constexpr uint32 GATHER_MULT   = 1;     // ore, herbs, skins, fish and disenchanting; 1 = as it is
 constexpr uint32 MATERIAL_MULT = 3;     // materials from prospecting and milling
-constexpr uint32 SKILL_MULT    = 2;     // weapon and defense skill gains: x2 (2 points instead of 1)
+constexpr uint32 SKILL_MULT    = 10;    // weapon and defense skill gains: x10 (10 points instead of 1)
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
 constexpr bool  FISHING_CATCH  = true;  // a fish that bites goes into my bags by itself, without a click on the bobber
 constexpr uint32 FISHING_BITE_MIN = 3;  // seconds from the cast to the bite, instead of the core's 17 to 25: at least this,

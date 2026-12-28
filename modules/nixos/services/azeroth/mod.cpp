@@ -73,6 +73,7 @@ constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = 
 constexpr float MONEY_MULT     = 6.0f;  // looted money (my share only), quest money and gray items sold on looting, everywhere: x6
 constexpr float SELL_MULT      = 6.0f;  // what vendors pay for items no vendor sells, unless crafted, a gem or bought at auction (see SellsForMore): x6; 1 = off
 constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and battlegrounds, everywhere: x5 (losses aren't multiplied)
+constexpr bool  SAME_XP        = true;  // heirlooms add no experience of their own: the server's rate holds whatever I wear
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
@@ -816,6 +817,8 @@ public:
         PLAYERHOOK_ON_BEFORE_LOOT_MONEY,
         PLAYERHOOK_ON_MONEY_CHANGED,
         PLAYERHOOK_CAN_SELL_ITEM,
+        PLAYERHOOK_ON_GIVE_EXP,
+        PLAYERHOOK_ON_QUEST_COMPUTE_EXP,
         PLAYERHOOK_ON_GIVE_REPUTATION,
         PLAYERHOOK_ON_REPUTATION_CHANGE,
         PLAYERHOOK_ON_BEFORE_UPDATE_SKILL,
@@ -1070,6 +1073,20 @@ public:
             GiveExtraMoney(player, uint32(money));
     }
 
+    // Experience from kills and quests: the heirlooms' part is taken out again. Both hooks come after the core has
+    // added it; the one for quests also when a quest window opens, so that it shows what I get. A hunter's pet
+    // gets its share of the kill from what is left here.
+    void OnPlayerGiveXP(Player* player, uint32& amount, Unit* /*victim*/, uint8 xpSource) override
+    {
+        if (xpSource == PlayerXPSource::XPSOURCE_KILL)
+            RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_PCT);
+    }
+
+    void OnPlayerQuestComputeXP(Player* player, Quest const* /*quest*/, uint32& amount) override
+    {
+        RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_QUEST_PCT);
+    }
+
     void OnPlayerGiveReputation(Player* player, int32 factionID, float& amount, ReputationSource /*source*/) override
     {
         if (amount <= 0.0f || !IsMe(player))
@@ -1320,6 +1337,20 @@ private:
     static uint32 BuybackPrice(Player* player, uint32 slot)
     {
         return player->GetUInt32Value(PLAYER_FIELD_BUYBACK_PRICE_1 + slot - BUYBACK_SLOT_START);
+    }
+
+    static void RemoveHeirloomXP(Player* player, uint32& amount, AuraType type)
+    {
+        if (!SAME_XP || !amount || !IsMe(player))
+            return;
+
+        // +10% of shoulders and chest, +5% of the Dread Pirate Ring. Other bonuses, of holidays for one, stay
+        float const bonus = player->GetTotalAuraMultiplier(type, [](AuraEffect const* effect)
+        {
+            return effect->GetId() == 57353 || effect->GetId() == 71354;
+        });
+        if (bonus > 1.0f)
+            amount = std::max(1u, uint32(std::lround(amount / bonus)));
     }
 
     static void GiveExtraMoney(Player* player, uint32 share)

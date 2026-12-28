@@ -319,10 +319,12 @@ in
 
       # For everyone, bots included. The player's own x6 for looted money,
       # quest money, gray items and vendor sales, x5 reputation and x3 honor are in mod.cpp.
+      # The player gets x1.5 with heirlooms too: mod.cpp takes their bonus out. A hunter's pet gets
+      # the player's XP times its own rate.
       XP_KILL_RATE = "1.5";
       XP_QUEST_RATE = "1.5";
       XP_EXPLORE_RATE = "1.5";
-      XP_PET_RATE = "1.5";
+      XP_PET_RATE = "1";
       REST_INGAME_RATE = "1.5";
       REST_OFFLINE_TAVERN_RATE = "1.5";
       REST_OFFLINE_WILDERNESS_RATE = "1.5";

@@ -84,13 +84,14 @@ constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their 
 constexpr uint32 GATHER_MULT   = 1;     // ore, herbs, skins, fish and disenchanting; 1 = as it is
 constexpr uint32 MATERIAL_MULT = 3;     // materials from prospecting and milling
 constexpr uint32 SKILL_MULT    = 10;    // weapon and defense skill gains: x10 (10 points instead of 1)
+constexpr bool  SKILL_EVERY_HIT = true; // each swing or shot raises the weapon skill, each attack on me defense; false = by chance, as it is
 constexpr bool  FISHING_ALWAYS = true;  // every fish caught raises fishing (junk doesn't)
 constexpr bool  FISHING_CATCH  = true;  // a fish that bites goes into my bags by itself, without a click on the bobber
 constexpr uint32 FISHING_BITE_MIN = 3;  // seconds from the cast to the bite, instead of the core's 17 to 25: at least this,
 constexpr uint32 FISHING_BITE_MAX = 5;  // and at most this; 0 = as it is
 constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: still fish, not junk. Skulls and slime are swapped for fish.
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
-constexpr uint32 GATHER_SKILL  = 3;     // skill points for each herb, vein and skin gathered, instead of 1 (smelting stays at 1)
+constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profession, cooking, first aid and fishing too, instead of 1 (fish need FISHING_ALWAYS)
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
@@ -698,6 +699,27 @@ static bool IsEnhancement(Player* player, std::array<uint32, 3> const& points)
     return player->getClass() == CLASS_SHAMAN && points[1] > points[0] && points[1] > points[2];
 }
 
+// A certain gain for each attack, mine or on me. The core still rolls its own chance besides, which falls as the
+// skill grows. The limits are the core's: nothing from players and their pets, nor above 5 points a level.
+static void RaiseCombatSkill(Unit* attacker, Unit* victim, WeaponAttackType attType)
+{
+    if (!SKILL_EVERY_HIT || !attacker || !victim || attacker == victim)
+        return;
+
+    if (IsMe(attacker) && !victim->IsCharmedOwnedByPlayerOrPlayer() && attacker->GetShapeshiftForm() != FORM_GHOSTWOLF)
+    {
+        Player* me = attacker->ToPlayer();
+        if (me->GetBaseWeaponSkillValue(attType) < 5 * me->GetLevel())
+            me->UpdateWeaponSkill(victim, attType);
+    }
+    else if (IsMe(victim) && !attacker->IsCharmedOwnedByPlayerOrPlayer())
+    {
+        Player* me = victim->ToPlayer();
+        if (me->GetBaseDefenseSkillValue() < 5 * me->GetLevel())
+            me->UpdateDefense();
+    }
+}
+
 // What to multiply damage from my attack by (see IsMyAttack); a pet or totem goes by its owner
 static float DamageDone(Unit* attacker)
 {
@@ -715,7 +737,8 @@ public:
         UNITHOOK_MODIFY_MELEE_DAMAGE,
         UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN,
         UNITHOOK_MODIFY_PERIODIC_DAMAGE_AURAS_TICK,
-        UNITHOOK_MODIFY_HEAL_RECEIVED
+        UNITHOOK_MODIFY_HEAL_RECEIVED,
+        UNITHOOK_ON_BEFORE_ROLL_MELEE_OUTCOME_AGAINST
     }) { }
 
     // Damage to me: reduced at the very end, after armor, block and absorbs
@@ -766,8 +789,23 @@ public:
                 Unit::IsDamageReducedByArmor(attacker ? attacker->GetMeleeDamageSchoolMask() : SPELL_SCHOOL_MASK_NORMAL)));
     }
 
+    // Every plain melee attack, whether it hits or not
+    void OnBeforeRollMeleeOutcomeAgainst(Unit const* attacker, Unit const* victim, WeaponAttackType attType,
+        int32& /*attackerMaxSkill*/, int32& /*victimMaxSkill*/, int32& /*attackerSkill*/, int32& /*victimSkill*/,
+        int32& /*crit*/, int32& /*miss*/, int32& /*dodge*/, int32& /*parry*/, int32& /*block*/) override
+    {
+        RaiseCombatSkill(const_cast<Unit*>(attacker), const_cast<Unit*>(victim), attType);
+    }
+
     void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* spellInfo) override
     {
+        // Shots and abilities done with a weapon
+        if (spellInfo->DmgClass == SPELL_DAMAGE_CLASS_RANGED || spellInfo->IsAutoRepeatRangedSpell())
+            RaiseCombatSkill(attacker, target, RANGED_ATTACK);
+        else if (spellInfo->DmgClass == SPELL_DAMAGE_CLASS_MELEE)
+            RaiseCombatSkill(attacker, target,
+                spellInfo->HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON) ? OFF_ATTACK : BASE_ATTACK);
+
         if (damage > 0 && IsMyAttack(attacker, target))
             damage = int32(damage * DamageDone(attacker));
         else if (damage > 0 && IsHostileHitOnMe(attacker, target, spellInfo))
@@ -1141,7 +1179,7 @@ public:
         if (!FISHING_ALWAYS || chance < roll || !IsMe(player))
             return true;
 
-        player->UpdateSkillPro(SKILL_FISHING, 1000, sWorld->getIntConfig(CONFIG_SKILL_GAIN_GATHERING));
+        player->UpdateSkillPro(SKILL_FISHING, 1000, sWorld->getIntConfig(CONFIG_SKILL_GAIN_GATHERING) * PROFESSION_SKILL);
         return false;
     }
 
@@ -1154,14 +1192,16 @@ public:
     // Herbs, ore, skins, locks
     void OnPlayerUpdateGatheringSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32 /*green*/, uint32 /*yellow*/, uint32& gain) override
     {
-        if (IsMe(player) && (skillId == SKILL_HERBALISM || skillId == SKILL_MINING || skillId == SKILL_SKINNING))
-            gain *= GATHER_SKILL;
+        if (IsMe(player) && skillId != SKILL_LOCKPICKING)
+            gain *= PROFESSION_SKILL;
         GainSkill(player, skillId, current, gray, gain);
     }
 
     // Recipes, smelting, enchanting and disenchanting
     void OnPlayerUpdateCraftingSkill(Player* player, SkillLineAbilityEntry const* skill, uint32 current, uint32& gain) override
     {
+        if (IsMe(player))
+            gain *= PROFESSION_SKILL;
         GainSkill(player, skill->SkillLine, current, skill->TrivialSkillLineRankHigh, gain);
     }
 

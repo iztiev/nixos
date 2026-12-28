@@ -95,10 +95,10 @@
     cpuset = "4-7,12-15";
     memory.world = "10g";
     memory.database = "4g";
-    # About 100 bots per faction for every ten levels or so; the module's
+    # About 150 bots per faction for every ten levels or so; the module's
     # default is 500. The rest follows the count.
     settings = {
-      MAX_RANDOM_BOTS = "2000";
+      MAX_RANDOM_BOTS = "3000";
     };
   };
 

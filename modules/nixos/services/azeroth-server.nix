@@ -317,12 +317,12 @@ in
       DB_IO_CAPACITY = "2000";          # NVMe
       DB_IO_CAPACITY_MAX = "4000";
 
-      # For everyone, bots included. The player's own x5 for looted money,
-      # quest money and gray items, x5 reputation and x3 honor are in mod.cpp.
-      XP_KILL_RATE = "1.25";
-      XP_QUEST_RATE = "1.25";
-      XP_EXPLORE_RATE = "1.25";
-      XP_PET_RATE = "1.25";
+      # For everyone, bots included. The player's own x6 for looted money,
+      # quest money, gray items and vendor sales, x5 reputation and x3 honor are in mod.cpp.
+      XP_KILL_RATE = "1.5";
+      XP_QUEST_RATE = "1.5";
+      XP_EXPLORE_RATE = "1.5";
+      XP_PET_RATE = "1.5";
       REST_INGAME_RATE = "1.5";
       REST_OFFLINE_TAVERN_RATE = "1.5";
       REST_OFFLINE_WILDERNESS_RATE = "1.5";

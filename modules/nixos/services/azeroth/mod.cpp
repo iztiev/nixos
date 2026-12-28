@@ -70,8 +70,8 @@ constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from th
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
-constexpr float MONEY_MULT     = 5.0f;  // looted money (my share only), quest money and gray items sold on looting, everywhere: x5
-constexpr float SELL_MULT      = 5.0f;  // what vendors pay for items no vendor sells, unless crafted, a gem or bought at auction (see SellsForMore): x5; 1 = off
+constexpr float MONEY_MULT     = 6.0f;  // looted money (my share only), quest money and gray items sold on looting, everywhere: x6
+constexpr float SELL_MULT      = 6.0f;  // what vendors pay for items no vendor sells, unless crafted, a gem or bought at auction (see SellsForMore): x6; 1 = off
 constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and battlegrounds, everywhere: x5 (losses aren't multiplied)
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2

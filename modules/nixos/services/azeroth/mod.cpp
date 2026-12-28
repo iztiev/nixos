@@ -58,14 +58,14 @@ constexpr int32 CASTING_REGEN  = 100;   // mana from spirit goes on for 5 s afte
 constexpr float MANA_PER_SEC   = 0.02f; // and this part of maximum mana each second, in combat too: 2%; 0 = off
 constexpr float SPIRIT_MULT    = 5.0f;  // spirit, instead of STATS_MULT, for the mana it gives: x5
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
-constexpr float DAMAGE_DONE    = 1.5f;  // a warrior's and an enhancement shaman's damage, everywhere: x1.5; 1 = off
-constexpr float CASTER_DAMAGE  = 1.2f;  // the same for everyone else, pets included, everywhere: x1.2; 1 = off
-constexpr float MAGE_DAMAGE    = 1.65f; // the same for a mage: the best spec about 10% above a fury warrior on 60. Ignite gets it twice: from the crit and on its own ticks
+constexpr float DAMAGE_DONE    = 2.0f;  // a warrior's and an enhancement shaman's damage, everywhere: x2; 1 = off
+constexpr float CASTER_DAMAGE  = 2.0f;  // the same for everyone else, pets included, everywhere: x2; 1 = off
+constexpr float MAGE_DAMAGE    = 2.0f;  // the same for a mage: x2. Ignite gets it twice: from the crit and on its own ticks
 constexpr float ARMOR_MAX      = 0.95f; // reduction cap: 0.95 = 95% (keep below 1, or hits taken give no rage)
 constexpr bool  ARMOR_VS_ALL   = true;  // armor also reduces magic, bleeds and all other damage
 constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1 = off
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, and what I heal my pet for: x3
-constexpr float HEAL_DONE      = 1.5f;  // healing I do to others, my totems' too: x1.5
+constexpr float HEAL_DONE      = 2.0f;  // healing I do to others, my totems' too: x2
 constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from them goes by HEAL_TAKEN)
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
@@ -135,7 +135,7 @@ constexpr bool  STEADY_CASTING   = true;
 // the buff for off. It stays until then or until death. The tooltip speaks of Holy spells only.
 constexpr uint32 THREAT_SWITCH   = 25780; // 0 = no switch, always THREAT_OFF
 constexpr float THREAT_ON        = 5.0f;
-constexpr float THREAT_OFF       = 0.1f;
+constexpr float THREAT_OFF       = 0.05f;
 
 // Taunt for the shaman, who has none: the death knight's Dark Command. 30 m, 8 s cooldown, free. 0 = off
 constexpr uint32 SHAMAN_TAUNT    = 56222;

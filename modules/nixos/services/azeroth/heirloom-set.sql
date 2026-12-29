@@ -14,13 +14,13 @@
 -- The first set has little spell power, as greens before level 61 do. The tables go on to 80 for every item, nothing
 -- in them stops at 60, but from 61 on this set is far behind the greens and the second one.
 -- Below the level of the first greens the stats are a few points, not zero: the tables have no start.
--- Neck and trinkets have no white items to stand for, so they are not worn before there are greens: 25 and 47.
--- The rings have no required level: many enchants compare it with the 35 or 60 they ask for (see heirlooms.sql).
+-- That goes for the neck and the trinkets too, which have hardly any greens before level 25 and 47.
+-- Nothing in this set has a required level: many enchants compare it with the 35 or 60 they ask for (see heirlooms.sql).
 DELETE FROM `item_template` WHERE `entry` IN (24563, 24571, 47386, 24572, 24566, 24561, 25800, 24565, 24568, 47162, 47345, 19983);
 INSERT INTO `item_template`
 (`entry`, `class`, `subclass`, `name`, `displayid`, `Quality`, `Flags`, `InventoryType`, `ItemLevel`, `RequiredLevel`, `ScalingStatDistribution`, `ScalingStatValue`, `armor`, `bonding`, `Material`) VALUES
 (24563, 4, 1, 'Tattered Dreadmist Mask',     31263, 7, 134221824,  1, 60,  0,   6, 0x40020, 2, 1, 7),
-(24571, 4, 0, 'Dreadmist Pendant',           23717, 7, 134221824,  2, 60, 25, 223, 0x4,     0, 1, 5),
+(24571, 4, 0, 'Dreadmist Pendant',           23717, 7, 134221824,  2, 60,  0, 223, 0x4,     0, 1, 5),
 (47386, 4, 1, 'Tattered Dreadmist Cloak',    35430, 7, 134221824, 16, 60,  0, 223, 0x80004, 1, 1, 7),
 (24572, 4, 1, 'Tattered Dreadmist Bracers',  29795, 7, 134221824,  9, 60,  0, 223, 0x80004, 1, 1, 7),
 (24566, 4, 1, 'Tattered Dreadmist Wraps',    29800, 7, 134221824, 10, 60,  0,   6, 0x80004, 1, 1, 7),
@@ -29,7 +29,7 @@ INSERT INTO `item_template`
 (24565, 4, 1, 'Tattered Dreadmist Sandals',  29799, 7, 134221824,  8, 60,  0,   6, 0x80004, 1, 1, 7),
 (24568, 4, 0, 'Dreadmist Band',              24022, 7, 134221824, 11, 60,  0,   5, 0x10,    0, 1, 5),
 (47162, 4, 0, 'Dreadmist Loop',              35313, 7, 134221824, 11, 60,  0,   6, 0x10,    0, 1, 3),
-(47345, 4, 0, 'Dreadmist Ember',             59249, 7, 134221824, 12, 60, 47, 251, 0x10,    0, 1, 4);
+(47345, 4, 0, 'Dreadmist Ember',             59249, 7, 134221824, 12, 60,  0, 251, 0x10,    0, 1, 4);
 
 INSERT INTO `item_template`
 (`entry`, `class`, `subclass`, `name`, `displayid`, `Quality`, `Flags`, `InventoryType`, `ItemLevel`, `ScalingStatDistribution`, `ScalingStatValue`, `dmg_min1`, `dmg_type1`, `delay`, `RangedModRange`, `bonding`, `Material`) VALUES
@@ -40,7 +40,7 @@ INSERT INTO `item_template`
 UPDATE `item_template` SET `ScalingStatDistribution` =   6, `ScalingStatValue` = 0x80004, `ItemLevel` = 60, `RequiredLevel` =  0 WHERE `entry` = 42985;
 UPDATE `item_template` SET `ScalingStatDistribution` =   6, `ScalingStatValue` = 0x40020, `ItemLevel` = 60, `RequiredLevel` =  0 WHERE `entry` = 48691;
 UPDATE `item_template` SET `ScalingStatDistribution` =   6, `ScalingStatValue` = 0x40800, `ItemLevel` = 60, `RequiredLevel` =  0 WHERE `entry` = 42947;
-UPDATE `item_template` SET `ScalingStatDistribution` = 271, `ScalingStatValue` = 0x10,    `ItemLevel` = 60, `RequiredLevel` = 47 WHERE `entry` = 42992;
+UPDATE `item_template` SET `ScalingStatDistribution` = 271, `ScalingStatValue` = 0x10,    `ItemLevel` = 60, `RequiredLevel` =  0 WHERE `entry` = 42992;
 
 DELETE FROM `item_template_locale` WHERE `ID` IN (24563, 24571, 47386, 24572, 24566, 24561, 25800, 24565, 24568, 47162, 47345, 19983);
 INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`) VALUES

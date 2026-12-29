@@ -37,6 +37,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include "recipes.h" // ours
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -105,6 +106,8 @@ constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profe
 constexpr uint32 GATHER_SKILL  = 50;    // the same for herbalism, mining (smelting too) and skinning, instead of PROFESSION_SKILL
 constexpr uint32 DISCOVERY_MULT = 10;   // chance to discover a recipe while crafting (alchemy, inscription): x10; 1 = as it is
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
+constexpr bool  PROFESSIONS_AT_ONCE = true; // learning any rank of a profession brings its whole expansion: Apprentice to Artisan skill 300 and every classic recipe, Master 375 and TBC's, Grand Master 450 and WotLK's
+constexpr bool  ALL_RACIALS    = true;  // the racial abilities of all races, Horde and Alliance
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
 constexpr int32 FOOD_DURATION  = 3;     // elixirs, flasks and food buffs last x3
@@ -165,6 +168,31 @@ constexpr float WINDFURY_MULT    = 4.0f;
 // Ranks 1 and 2 would still give little (13 and 34), so they give this much: damage per second of
 // weapon speed. Rank 3 is at 71 on its own.
 constexpr float WINDFURY_LOW_RANKS[] = { 34.0f, 46.0f };
+
+// Racial abilities, by skill line
+constexpr uint32 RACIAL_SKILLS[] =
+{
+    SKILL_RACIAL_HUMAN, SKILL_RACIAL_DWARVEN, SKILL_RACIAL_NIGHT_ELF, SKILL_RACIAL_GNOME, SKILL_RACIAL_DRAENEI,
+    SKILL_ORC_RACIAL, SKILL_RACIAL_UNDED, SKILL_RACIAL_TAUREN, SKILL_RACIAL_TROLL, SKILL_RACIAL_BLOODELF
+};
+
+// Some have a version per class, and none for classes that the race can't be. Those get the one that suits them best
+struct RacialForClass
+{
+    uint32 classMask;
+    uint32 spell;
+};
+constexpr uint32 ClassBit(uint32 cls) { return 1 << (cls - 1); }
+constexpr RacialForClass MISSING_RACIALS[] =
+{
+    { ClassBit(CLASS_PALADIN) | ClassBit(CLASS_DRUID),                              33697 }, // Blood Fury, attack and spell power
+    { ClassBit(CLASS_PRIEST) | ClassBit(CLASS_MAGE),                                33702 }, // Blood Fury, spell power
+    { ClassBit(CLASS_ROGUE) | ClassBit(CLASS_WARLOCK) | ClassBit(CLASS_DRUID),      28878 }, // Heroic Presence
+    { ClassBit(CLASS_ROGUE),                                                        59543 }, // Gift of the Naaru, attack power
+    { ClassBit(CLASS_WARLOCK),                                                      59548 }, // Gift of the Naaru, spell power
+    { ClassBit(CLASS_DRUID),                                                        59542 }, // Gift of the Naaru, either
+    { ClassBit(CLASS_WARRIOR) | ClassBit(CLASS_SHAMAN) | ClassBit(CLASS_DRUID),     28730 }  // Arcane Torrent, mana
+};
 
 // What counts as control
 constexpr AuraType CONTROL_AURAS[] =
@@ -687,6 +715,7 @@ struct DoubleDamageState : public DataMap::Base
     ObjectGuid selling;        // the item being sold to a vendor in this very update (sellingAt)
     uint32 sellingItem = 0;
     Milliseconds sellingAt = 0ms;
+    std::vector<uint32> newRanks; // profession ranks just learned, to be completed at the next update
     std::unordered_map<ObjectGuid, uint32> soldAuctionUnits; // units from auctions among the sold items that can still be bought back
 };
 
@@ -904,6 +933,7 @@ public:
     DoubleDamagePlayerScript() : PlayerScript("DoubleDamagePlayerScript", {
         PLAYERHOOK_ON_LOAD_FROM_DB,
         PLAYERHOOK_ON_LOGIN,
+        PLAYERHOOK_ON_LEARN_SPELL,
         PLAYERHOOK_ON_LOOT_ITEM,
         PLAYERHOOK_ON_CREATE_ITEM,
         PLAYERHOOK_ON_QUEST_REWARD_ITEM,
@@ -947,6 +977,19 @@ public:
         if (IsMe(player) && player->getClass() == CLASS_SHAMAN)
             for (uint32 spell : SHAMAN_TOTEM_SPELLS)
                 player->addSpell(spell, SPEC_MASK_ALL, true, true);
+
+        AddRacials(player);
+    }
+
+    // Any profession rank, from a trainer, a book or a quest. The rest comes at the next update: the client is told
+    // of this rank only after this hook, and must hear of the higher ones later.
+    void OnPlayerLearnSpell(Player* player, uint32 spellId) override
+    {
+        if (!PROFESSIONS_AT_ONCE || completingProfession || !IsMe(player))
+            return;
+
+        if (SpellLearnSkillNode const* rank = sSpellMgr->GetSpellLearnSkill(spellId); rank && IsProfessionSkill(rank->skill))
+            State(player).newRanks.push_back(spellId);
     }
 
     // Bonuses at each login; they aren't saved to the character
@@ -965,6 +1008,7 @@ public:
 
         State(player).honorToday = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
         ApplyBonuses(player);
+        ApplyRacialSkills(player);
         FillBagSlots(player);
         FixEraSpec(player);
     }
@@ -1005,6 +1049,9 @@ public:
     {
         if (!IsMe(player))
             return;
+
+        for (uint32 rankSpell : std::exchange(State(player).newRanks, {}))
+            CompleteProfession(player, rankSpell);
 
         ScaleThreat(player);
         CalmFireTotem(player);
@@ -1585,6 +1632,90 @@ private:
         player->GiveXP(amount, victim);
         if (Pet* pet = player->GetPet())
             pet->GivePetXP(player->GetGroup() ? amount / 2 : amount);
+    }
+
+    // f(spell) for each racial ability of other races that suits my class
+    template <typename F>
+    static void ForOtherRacials(Player* player, F&& f)
+    {
+        uint32 const classMask = player->getClassMask();
+        for (uint32 skill : RACIAL_SKILLS)
+            if (!GetSkillRaceClassInfo(skill, player->getRace(), player->getClass())) // my own race's come from the core
+                for (SkillLineAbilityEntry const* ability : GetSkillLineAbilitiesBySkillLine(skill))
+                    if (!ability->ClassMask || (ability->ClassMask & classMask))
+                        f(ability->Spell);
+        for (RacialForClass const& racial : MISSING_RACIALS)
+            if (racial.classMask & classMask)
+                f(racial.spell);
+    }
+
+    // Like the self-heal, never saved
+    static void AddRacials(Player* player)
+    {
+        if (ALL_RACIALS && IsMe(player))
+            ForOtherRacials(player, [player](uint32 spell) { player->addSpell(spell, SPEC_MASK_ALL, true, true); });
+    }
+
+    // Engineering, herbalism, jewelcrafting and enchanting bonuses: the core loads the skills after AddRacials and
+    // sets their bonuses to 0. A skill learned later gets them from the core.
+    static void ApplyRacialSkills(Player* player)
+    {
+        if (ALL_RACIALS)
+            ForOtherRacials(player, [player](uint32 spell)
+            {
+                if (AuraEffect* effect = player->GetAuraEffect(spell, EFFECT_0);
+                    effect && effect->GetAuraType() == SPELL_AURA_MOD_SKILL_TALENT)
+                    effect->HandleEffect(player, AURA_EFFECT_HANDLE_SKILL, true);
+            });
+    }
+
+    // A rank of a profession brings the other ranks of its expansion, the full skill and all recipes up to it.
+    // The ranks are learned one after another, as from a trainer, so the profession can be unlearned as usual.
+    static inline thread_local bool completingProfession = false; // the ranks learned there come to OnPlayerLearnSpell too
+
+    static void CompleteProfession(Player* player, uint32 rankSpell)
+    {
+        SpellLearnSkillNode const* rank = sSpellMgr->GetSpellLearnSkill(rankSpell);
+        if (!rank || !player->HasSkill(rank->skill)) // unlearned at once
+            return;
+
+        uint32 const skill = rank->skill;
+        uint16 const lastStep = std::max<uint16>(rank->step, 4); // 4 Artisan, 5 Master, 6 Grand Master
+        completingProfession = true;
+        for (uint32 next = sSpellMgr->GetNextSpellInChain(rankSpell); next; next = sSpellMgr->GetNextSpellInChain(next))
+        {
+            SpellLearnSkillNode const* node = sSpellMgr->GetSpellLearnSkill(next);
+            if (!node || node->step > lastStep)
+                break;
+            player->learnSpell(next);
+            rank = node;
+        }
+
+        // A higher rank may be known already
+        if (player->GetPureMaxSkillValue(skill) <= rank->maxvalue)
+            player->SetSkill(skill, rank->step, rank->maxvalue, rank->maxvalue);
+
+        LearnRecipes(player, skill, CLASSIC_RECIPES);
+        if (lastStep >= 5)
+            LearnRecipes(player, skill, TBC_RECIPES);
+        if (lastStep >= 6)
+            LearnRecipes(player, skill, WOTLK_RECIPES);
+        completingProfession = false;
+    }
+
+    template <std::size_t N>
+    static void LearnRecipes(Player* player, uint32 skill, uint32 const (&recipes)[N])
+    {
+        for (uint32 spell : recipes)
+        {
+            SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
+            if (std::any_of(bounds.first, bounds.second, [player, skill](auto const& line)
+                {
+                    return line.second->SkillLine == skill && (!line.second->RaceMask || (line.second->RaceMask & player->getRaceMask()))
+                        && (!line.second->ClassMask || (line.second->ClassMask & player->getClassMask()));
+                }) && sSpellMgr->GetSpellInfo(spell) && !player->HasSpell(spell))
+                player->learnSpell(spell);
+        }
     }
 
     static void RemoveHeirloomXP(Player* player, uint32& amount, AuraType type)

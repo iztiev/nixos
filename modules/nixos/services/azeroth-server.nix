@@ -198,6 +198,7 @@ let
         install -m 0644 ${composePodman} docker-compose.podman.yml
         # Not cp -a: directories from the Nix store are read-only
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp
+        install -Dm 0644 ${./azeroth/recipes.h} modules/mod-double-damage/src/recipes.h
         install -Dm 0644 ${./azeroth/windfury.sql} modules/mod-double-damage/data/sql/db-world/mod_double_damage_windfury.sql
         install -Dm 0644 ${./azeroth/start-bag.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_start_bag.sql
         install -Dm 0644 ${./azeroth/drakefire.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_drakefire.sql

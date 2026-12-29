@@ -250,7 +250,7 @@ azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for
   x5 reputation, x3 honor,
   x2 badges and other tokens, x3 mana from potions, certain quest item drops, x3 gathered materials,
   x3 recipe drops, x10 recipe discoveries, rare mounts at 15% or more, four 36-slot bags for a new character,
-  x50 weapon and defense skill gains with every attack, three skill points at a time in every profession and lockpicking, fifty in herbalism, mining and skinning (from gray veins, herbs and skins too), quests, mobs (gray ones too) and discovered areas below their level giving the experience, and quests and mobs also the money, of their level, all primary professions instead of two, x2
+  x50 weapon and defense skill gains with every attack, three skill points at a time in every profession and lockpicking, fifty in herbalism, mining and skinning (from gray veins, herbs and skins too), quests, mobs (gray ones too) and discovered areas below their level giving the experience, and quests and mobs also the money, of their level, all primary professions instead of two, any profession rank learned bringing the whole expansion at once (skill 300, 375 or 450 and every recipe, listed in `azeroth/recipes.h`), the racial abilities of all races, x2
   damage, half as long control effects outside dungeons and raids, and the
   shaman's Riptide as a self-heal. Classes other than warrior also get a protection warrior's
   armor, casts that hits don't delay, and a twentieth of the threat.

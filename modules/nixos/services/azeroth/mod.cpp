@@ -77,6 +77,7 @@ constexpr float REPUTATION     = 5.0f;  // reputation from kills, quests and bat
 constexpr bool  SAME_XP        = true;  // heirlooms add no experience of their own: the server's rate holds whatever I wear
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
+constexpr bool  QUESTS_MY_LEVEL = true; // a quest below my level counts as one of my level: full experience for it, a yellow mark, no "(low level)"
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
 constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
 constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon, raid and world bosses is rolled when one of my characters is there: x2 items; 1 = off
@@ -84,7 +85,7 @@ constexpr uint32 BOSS_REROLLS  = 8;     // tries to turn gear of the extra boss 
 constexpr float RECIPE_MULT    = 3.0f;  // chance of recipes that drop on their own
 constexpr uint32 GATHER_MULT   = 3;     // ore, herbs, skins, fish and disenchanting: x3; 1 = as it is
 constexpr uint32 MATERIAL_MULT = 3;     // materials from prospecting and milling
-constexpr uint32 SKILL_MULT    = 10;    // weapon and defense skill gains: x10 (10 points instead of 1)
+constexpr uint32 SKILL_MULT    = 50;    // weapon and defense skill gains: x50 (50 points instead of 1)
 constexpr bool  SKILL_EVERY_HIT = true; // each swing or shot raises the weapon skill, each attack on me defense; false = by chance, as it is
 constexpr bool  FISHING_ALWAYS = true;  // every catch raises fishing, junk too, however low my skill is for the place
 constexpr bool  FISHING_CATCH  = true;  // a fish that bites goes into my bags by itself, without a click on the bobber
@@ -94,6 +95,7 @@ constexpr bool  FISHING_NO_JUNK = true; // fishing skill too low for the place: 
 constexpr bool  SKILL_ALWAYS   = true;  // everything gathered or crafted raises its profession, unless it is gray for me
 constexpr bool  GATHER_GRAY    = true;  // and gray veins, herbs and skins raise theirs too (needs SKILL_ALWAYS); smelting, crafts and locks don't
 constexpr uint32 PROFESSION_SKILL = 3;  // skill points at a time in every profession, cooking, first aid, fishing and lockpicking too, instead of 1 (fish need FISHING_ALWAYS)
+constexpr uint32 GATHER_SKILL  = 50;    // the same for herbalism, mining (smelting too) and skinning, instead of PROFESSION_SKILL
 constexpr uint32 DISCOVERY_MULT = 10;   // chance to discover a recipe while crafting (alchemy, inscription): x10; 1 = as it is
 constexpr bool  ALL_PROFESSIONS = true; // all primary professions can be learned, not just two
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
@@ -1123,8 +1125,9 @@ public:
             RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_PCT);
     }
 
-    void OnPlayerQuestComputeXP(Player* player, Quest const* /*quest*/, uint32& amount) override
+    void OnPlayerQuestComputeXP(Player* player, Quest const* quest, uint32& amount) override
     {
+        RaiseQuestXP(player, quest, amount);
         RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_QUEST_PCT);
     }
 
@@ -1196,9 +1199,9 @@ public:
     void OnPlayerUpdateGatheringSkill(Player* player, uint32 skillId, uint32 current, uint32 gray, uint32 /*green*/, uint32 /*yellow*/, uint32& gain) override
     {
         if (IsMe(player))
-            gain *= PROFESSION_SKILL;
+            gain *= SkillPoints(skillId);
 
-        bool const always = GATHER_GRAY && (skillId == SKILL_MINING || skillId == SKILL_HERBALISM || skillId == SKILL_SKINNING);
+        bool const always = GATHER_GRAY && IsGatheringSkill(skillId);
         GainSkill(player, skillId, current, always ? current + 1 : gray, gain);
     }
 
@@ -1206,7 +1209,7 @@ public:
     void OnPlayerUpdateCraftingSkill(Player* player, SkillLineAbilityEntry const* skill, uint32 current, uint32& gain) override
     {
         if (IsMe(player))
-            gain *= PROFESSION_SKILL;
+            gain *= SkillPoints(skill->SkillLine);
         GainSkill(player, skill->SkillLine, current, skill->TrivialSkillLineRankHigh, gain);
 
         // The core has just made its own try to discover a recipe; these are the other nine
@@ -1276,6 +1279,16 @@ private:
         }
         if (AuraEffect* effect = aura->GetEffect(EFFECT_0); effect && effect->GetAmount() != CASTING_REGEN)
             effect->ChangeAmount(CASTING_REGEN);
+    }
+
+    static bool IsGatheringSkill(uint32 skillId)
+    {
+        return skillId == SKILL_MINING || skillId == SKILL_HERBALISM || skillId == SKILL_SKINNING;
+    }
+
+    static uint32 SkillPoints(uint32 skillId)
+    {
+        return IsGatheringSkill(skillId) ? GATHER_SKILL : PROFESSION_SKILL;
     }
 
     // The hooks can't change the core's chance, so make a certain gain here and leave none for its own attempt
@@ -1392,6 +1405,25 @@ private:
     static uint32 BuybackPrice(Player* player, uint32 slot)
     {
         return player->GetUInt32Value(PLAYER_FIELD_BUYBACK_PRICE_1 + slot - BUYBACK_SLOT_START);
+    }
+
+    // Experience of a quest below my level, as if it were of my level. What the server's rate, auras and other
+    // modules have made of the amount stays in it.
+    static void RaiseQuestXP(Player* player, Quest const* quest, uint32& amount)
+    {
+        uint32 const level = player ? player->GetLevel() : 0;
+        if (!QUESTS_MY_LEVEL || !IsMe(player) || quest->GetQuestLevel() <= 0 || uint32(quest->GetQuestLevel()) >= level)
+            return;
+
+        QuestXPEntry const* entry = sQuestXPStore.LookupEntry(level);
+        if (!entry || quest->GetXPId() >= std::size(entry->Exp))
+            return;
+
+        uint32 const full = entry->Exp[quest->GetXPId()], given = quest->XPValue(level);
+        if (amount && given)
+            amount = std::max(amount, uint32(std::lround(double(amount) * full / given)));
+        else if (!given && !player->IsQuestRewarded(quest->GetQuestId())) // so little that the core rounded it to nothing
+            amount = uint32(full * player->GetQuestRate(quest->IsDFQuest()));
     }
 
     static void RemoveHeirloomXP(Player* player, uint32& amount, AuraType type)
@@ -2359,6 +2391,135 @@ public:
     }
 };
 
+// Quests below my level look like quests of my level. The client greys them by the level in the lists of quest givers,
+// and the marks over their heads come from the server. Both are changed in the packets on their way to me. The bots
+// choose their quests by the server's own setting (Quests.LowLevelHideDiff), so that one stays as it is.
+class DoubleDamageServerScript : public ServerScript
+{
+public:
+    DoubleDamageServerScript() : ServerScript("DoubleDamageServerScript", { SERVERHOOK_CAN_PACKET_SEND }) { }
+
+    bool CanPacketSend(WorldSession* session, WorldPacket const& packet) override
+    {
+        uint16 const opcode = packet.GetOpcode();
+        if (!QUESTS_MY_LEVEL || (opcode != SMSG_GOSSIP_MESSAGE && opcode != SMSG_QUESTGIVER_QUEST_LIST
+            && opcode != SMSG_QUESTGIVER_STATUS && opcode != SMSG_QUESTGIVER_STATUS_MULTIPLE))
+            return true;
+
+        Player* player = session->GetPlayer();
+        if (!IsMe(player))
+            return true;
+
+        // Read from a copy, written into the original: these four are made for one player and sent at once
+        WorldPacket data(packet);
+        WorldPacket& out = const_cast<WorldPacket&>(packet);
+        data.rpos(0);
+
+        try
+        {
+            if (opcode == SMSG_QUESTGIVER_STATUS)
+                Mark(player, data, out);
+            else if (opcode == SMSG_QUESTGIVER_STATUS_MULTIPLE)
+                for (uint32 count = data.read<uint32>(); count; --count)
+                    Mark(player, data, out);
+            else
+                Levels(player, opcode, data, out);
+        }
+        catch (ByteBufferException const&) { } // the packet's form has changed: it goes out as it is
+
+        return true;
+    }
+
+private:
+    static void Levels(Player* player, uint16 opcode, WorldPacket& data, WorldPacket& out)
+    {
+        std::string text;
+        uint32 count;
+        data.read_skip<uint64>(); // the quest giver
+        if (opcode == SMSG_GOSSIP_MESSAGE)
+        {
+            data.read_skip<uint32>(); // menu
+            data.read_skip<uint32>(); // text
+            for (uint32 options = data.read<uint32>(); options; --options)
+            {
+                data.read_skip<uint32>(); // number
+                data.read_skip<uint8>();  // icon
+                data.read_skip<uint8>();  // asks for a code
+                data.read_skip<uint32>(); // price
+                data >> text >> text;
+            }
+            count = data.read<uint32>();
+        }
+        else
+        {
+            data >> text;             // greeting
+            data.read_skip<uint32>(); // emote's delay
+            data.read_skip<uint32>(); // emote
+            count = data.read<uint8>();
+        }
+
+        for (; count; --count)
+        {
+            data.read_skip<uint32>(); // quest
+            data.read_skip<uint32>(); // icon
+            std::size_t const pos = data.rpos();
+            int32 const level = data.read<int32>();
+            if (level > 0 && level < int32(player->GetLevel()))
+                out.put<int32>(pos, player->GetLevel());
+            data.read_skip<uint32>(); // flags
+            data.read_skip<uint8>();  // repeatable
+            data >> text;             // title
+        }
+    }
+
+    static void Mark(Player* player, WorldPacket& data, WorldPacket& out)
+    {
+        ObjectGuid const guid(data.read<uint64>());
+        std::size_t const pos = data.rpos();
+        uint8 const status = data.read<uint8>();
+        uint8 mark = status;
+        switch (status)
+        {
+            case DIALOG_STATUS_LOW_LEVEL_AVAILABLE:
+                mark = DIALOG_STATUS_AVAILABLE;
+                break;
+            case DIALOG_STATUS_LOW_LEVEL_REWARD_REP:
+                mark = DIALOG_STATUS_REWARD_REP;
+                break;
+            case DIALOG_STATUS_LOW_LEVEL_AVAILABLE_REP:
+                mark = DIALOG_STATUS_AVAILABLE_REP;
+                break;
+            case DIALOG_STATUS_INCOMPLETE:
+            case DIALOG_STATUS_REWARD_REP:
+            case DIALOG_STATUS_AVAILABLE_REP:
+                break;
+            default:
+                return;
+        }
+
+        // The core shows the most important mark only, and a low level quest is the least to it
+        if (mark != DIALOG_STATUS_AVAILABLE && HasNewQuest(player, guid))
+            mark = DIALOG_STATUS_AVAILABLE;
+        if (mark != status)
+            out.put<uint8>(pos, mark);
+    }
+
+    static bool HasNewQuest(Player* player, ObjectGuid guid)
+    {
+        if (!guid.IsAnyTypeCreature() && !guid.IsGameObject())
+            return false;
+
+        QuestRelationBounds const quests = guid.IsGameObject()
+            ? sObjectMgr->GetGOQuestRelationBounds(guid.GetEntry()) : sObjectMgr->GetCreatureQuestRelationBounds(guid.GetEntry());
+        return std::any_of(quests.first, quests.second, [player](auto const& relation)
+        {
+            Quest const* quest = sObjectMgr->GetQuestTemplate(relation.second);
+            return quest && !quest->IsRepeatable() && player->GetQuestStatus(quest->GetQuestId()) == QUEST_STATUS_NONE
+                && player->CanTakeQuest(quest, false);
+        });
+    }
+};
+
 // Fishing: quick bites, and the catch goes into the bags by itself. Everything else is the core's: it uses
 // the bobber as my click would, so that the skill, pools, quest fish and achievements work as usual.
 class DoubleDamageAllGameObjectScript : public AllGameObjectScript
@@ -2452,4 +2613,5 @@ void Addmod_double_damageScripts()
     new DoubleDamageWorldScript();
     new DoubleDamageAllGameObjectScript();
     new DoubleDamageAuctionScript();
+    new DoubleDamageServerScript();
 }

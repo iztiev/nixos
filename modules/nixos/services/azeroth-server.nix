@@ -205,6 +205,7 @@ let
         install -Dm 0644 ${./azeroth/riding.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_riding.sql
         install -Dm 0644 ${./azeroth/heirlooms.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_heirlooms.sql
         install -Dm 0644 ${./azeroth/heirloom-set.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_heirloom_set.sql
+        install -Dm 0644 ${./azeroth/heirloom-classes.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_heirloom_classes.sql
         write_env
         ./setup.sh
         touch .installed

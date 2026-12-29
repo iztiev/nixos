@@ -11,12 +11,16 @@
 #include "EraTalents.h"
 #include "EraTalentsComms.h"
 #include "EraTransition.h"
+#include "Formulas.h"
 #include "GameObject.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "Item.h"
+#include "KillRewarder.h"
 #include "LootMgr.h"
 #include "Map.h"
+#include "ObjectMgr.h"
+#include "Pet.h"
 #include "Player.h"
 #include "QuestDef.h"
 #include "ReputationMgr.h"
@@ -78,6 +82,9 @@ constexpr bool  SAME_XP        = true;  // heirlooms add no experience of their 
 constexpr uint32 HONOR_MULT    = 3;     // honor from any source: kills, battlegrounds, quests, items: x3
 constexpr uint32 CURRENCY_MULT = 2;     // badges, emblems, marks and tokens (see IsCurrency) from loot, quests, spells and battlegrounds: x2
 constexpr bool  QUESTS_MY_LEVEL = true; // a quest below my level counts as one of my level: full experience for it, a yellow mark, no "(low level)"
+constexpr bool  MOBS_MY_LEVEL = true;   // and a mob below my level, gray ones too, gives the experience of one of my level
+constexpr bool  AREAS_MY_LEVEL = true;  // discovering an area below my level gives the experience of an area of my level
+constexpr bool  MONEY_MY_LEVEL = true;  // quests and mobs below my level give as much more money as those of my level give on average (see QUEST_MONEY); MONEY_MULT comes on top
 constexpr bool  QUEST_DROPS    = true;  // quest items always drop while one of my characters needs them
 constexpr float MOUNT_CHANCE   = 15.0f; // least chance of a rare mount, %
 constexpr uint32 BOSS_LOOT     = 2;     // how many times the loot of dungeon, raid and world bosses is rolled when one of my characters is there: x2 items; 1 = off
@@ -196,6 +203,53 @@ constexpr ArmorRule ARMOR_RULES[] =
     {  73, 75000.0f, 3.6f }, // TBC:     about 43000 against level 73
     { 255, 90000.0f, 4.4f }, // WotLK:   about 70000 against level 83
 };
+
+// Copper that a quest and a normal mob give on average, by their level, from the game's database; between two
+// lines in proportion. MONEY_MY_LEVEL multiplies by "at my level / at its level".
+struct MoneyAtLevel
+{
+    uint8 level;
+    float copper;
+};
+
+constexpr MoneyAtLevel QUEST_MONEY[] =
+{
+    {  1,    30.0f }, {  5,   110.0f }, { 10,   330.0f }, { 20,  1500.0f }, { 30,  2900.0f }, { 40,   6000.0f },
+    { 50, 11000.0f }, { 60, 16000.0f }, { 65, 45000.0f }, { 70, 60000.0f }, { 80, 100000.0f }
+};
+constexpr MoneyAtLevel MOB_MONEY[] =
+{
+    {  1,     2.0f }, {  5,     5.0f }, { 10,    11.0f }, { 20,    36.0f }, { 30,    94.0f }, { 40,    182.0f },
+    { 50,   320.0f }, { 60,   540.0f }, { 65,   990.0f }, { 70,  1290.0f }, { 80,   1800.0f }
+};
+
+// A few low mobs and quests give far more than others of their level; raised, they give at most this many times
+// the average of my level (or what they gave before, if that is more)
+constexpr float QUEST_MONEY_MOST = 4.0f;
+constexpr float MOB_MONEY_MOST   = 10.0f;
+
+static double AverageMoney(MoneyAtLevel const (&table)[11], uint32 level)
+{
+    MoneyAtLevel const* next = std::find_if(std::begin(table), std::end(table),
+        [level](MoneyAtLevel const& line) { return line.level >= level; });
+    if (next == std::end(table))
+        return std::end(table)[-1].copper;
+    if (next == std::begin(table) || next->level == level)
+        return next->copper;
+
+    MoneyAtLevel const* last = next - 1;
+    return last->copper + double(next->copper - last->copper) * (level - last->level) / (next->level - last->level);
+}
+
+// Money of something of that level, as if it were of my level
+static double MoneyAtMyLevel(MoneyAtLevel const (&table)[11], double money, uint32 level, uint32 myLevel, double most)
+{
+    if (!level || level >= myLevel)
+        return money;
+
+    double const mine = AverageMoney(table, myLevel);
+    return std::max(money, std::min(money * mine / AverageMoney(table, level), mine * most));
+}
 
 static bool IsMyName(std::string_view charName)
 {
@@ -861,6 +915,8 @@ public:
         PLAYERHOOK_ON_MONEY_CHANGED,
         PLAYERHOOK_CAN_SELL_ITEM,
         PLAYERHOOK_ON_GIVE_EXP,
+        PLAYERHOOK_ON_REWARD_KILL_REWARDER,
+        PLAYERHOOK_ON_BEFORE_GET_LEVEL_FOR_XP_GAIN,
         PLAYERHOOK_ON_QUEST_COMPUTE_EXP,
         PLAYERHOOK_ON_GIVE_REPUTATION,
         PLAYERHOOK_ON_REPUTATION_CHANGE,
@@ -927,7 +983,7 @@ public:
         // mod-junk-to-gold sells gray items in this same hook and pays the normal price itself. It comes
         // after this module, by folder name, so the item still exists here.
         if (item && item->GetTemplate()->Quality == ITEM_QUALITY_POOR)
-            GiveExtraMoney(player, item->GetTemplate()->SellPrice * count);
+            GiveExtraMoney(player, item->GetTemplate()->SellPrice * count, item->GetTemplate()->SellPrice * count);
     }
 
     void OnPlayerCreateItem(Player* player, Item* item, uint32 count) override
@@ -1008,10 +1064,18 @@ public:
         if (!loot->gold)
             return;
 
+        // A mob's; chests and lockboxes have no level
+        Creature* creature = looter->GetMap()->GetCreature(looter->GetLootGUID());
+        uint32 const level = MONEY_MY_LEVEL && creature && loot == &creature->loot ? creature->GetLevel() : 0;
+        auto const give = [level](Player* player, uint32 share)
+        {
+            GiveExtraMoney(player, share, MoneyAtMyLevel(MOB_MONEY, share, level, player->GetLevel(), MOB_MONEY_MOST));
+        };
+
         Group* group = IsSharedLoot(looter) ? looter->GetGroup() : nullptr;
         if (!group)
         {
-            GiveExtraMoney(looter, loot->gold);
+            give(looter, loot->gold);
             return;
         }
 
@@ -1025,7 +1089,7 @@ public:
 
         for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
             if (Player* member = itr->GetSource(); member && looter->IsAtLootRewardDistance(member))
-                GiveExtraMoney(member, loot->gold / near);
+                give(member, loot->gold / near);
     }
 
     // Selling to a vendor: the core asks here first, then puts the item among those that can be bought back, then pays
@@ -1108,21 +1172,47 @@ public:
             return;
 
         int32 money = quest->GetRewOrReqMoney(player->GetLevel());
+
+        // As if of my level, but not what can be turned in again and again, or what the core has already
+        // raised to my level (some quests have a table for it)
+        double raise = 0.0;
+        if (MONEY_MY_LEVEL && money > 0 && quest->GetQuestLevel() > 0 && !quest->IsRepeatable()
+            && money == quest->GetRewOrReqMoney(0))
+            raise = MoneyAtMyLevel(QUEST_MONEY, money, quest->GetQuestLevel(), player->GetLevel(), QUEST_MONEY_MOST) - money;
+
         if (player->GetLevel() >= sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL)
             || sScriptMgr->OnPlayerShouldBeRewardedWithMoneyInsteadOfExp(player))
             money += int32(quest->GetRewMoneyMaxLevel());
 
         if (money > 0)
-            GiveExtraMoney(player, uint32(money));
+            GiveExtraMoney(player, uint32(money), money + raise);
     }
 
     // Experience from kills and quests: the heirlooms' part is taken out again. Both hooks come after the core has
     // added it; the one for quests also when a quest window opens, so that it shows what I get. A hunter's pet
     // gets its share of the kill from what is left here.
-    void OnPlayerGiveXP(Player* player, uint32& amount, Unit* /*victim*/, uint8 xpSource) override
+    void OnPlayerGiveXP(Player* player, uint32& amount, Unit* victim, uint8 xpSource) override
     {
-        if (xpSource == PlayerXPSource::XPSOURCE_KILL)
-            RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_PCT);
+        if (xpSource == PlayerXPSource::XPSOURCE_EXPLORE)
+            RaiseAreaXP(player, amount);
+        if (xpSource != PlayerXPSource::XPSOURCE_KILL)
+            return;
+
+        RaiseKillXP(player, victim, amount);
+        RemoveHeirloomXP(player, amount, SPELL_AURA_MOD_XP_PCT);
+    }
+
+    // Called for each player rewarded for a kill, just before the core's experience. For a mob that is gray for me
+    // the core gives none, in a group either, and doesn't call OnPlayerGiveXP, so it is given here.
+    void OnPlayerRewardKillRewarder(Player* player, KillRewarder* rewarder, bool /*isDungeon*/, float& rate) override
+    {
+        GiveGrayXP(player, rewarder, rate);
+    }
+
+    void OnPlayerBeforeGetLevelForXPGain(Player const* /*player*/, uint8& level) override
+    {
+        if (xpAsLevel)
+            level = xpAsLevel;
     }
 
     void OnPlayerQuestComputeXP(Player* player, Quest const* quest, uint32& amount) override
@@ -1426,6 +1516,77 @@ private:
             amount = uint32(full * player->GetQuestRate(quest->IsDFQuest()));
     }
 
+    // Set while GiveGrayXP asks the core what a mob gives: the level to reckon with instead of mine
+    static inline thread_local uint8 xpAsLevel = 0;
+
+    static bool IsGray(Player const* player, Unit const* victim)
+    {
+        return victim->GetLevel() <= Acore::XP::GetGrayLevel(player->GetLevel());
+    }
+
+    // Experience of a mob that is below my level but not gray, as if it were of my level: the core's reduction is
+    // taken out again. Rates, group shares and the bonuses of elites stay in the amount.
+    static void RaiseKillXP(Player* player, Unit* victim, uint32& amount)
+    {
+        if (!MOBS_MY_LEVEL || !amount || !IsMe(player) || !victim || !victim->IsCreature()
+            || victim->GetLevel() >= player->GetLevel() || IsGray(player, victim))
+            return;
+
+        uint8 const level = player->GetLevel();
+        ContentLevels const content = GetContentLevelsForMapAndZone(victim->GetMapId(), victim->GetZoneId());
+        uint32 const full = Acore::XP::BaseGain(level, level, content);
+        if (uint32 const given = Acore::XP::BaseGain(level, victim->GetLevel(), content))
+            amount = std::max(amount, uint32(std::lround(double(amount) * full / given)));
+    }
+
+    // Experience of discovering an area below my level: the core gives that of the area's level, less from 6 levels
+    // on and none from 25 on. mod-individual-progression, whose level cap makes it 0, is asked after this module.
+    static void RaiseAreaXP(Player* player, uint32& amount)
+    {
+        if (!AREAS_MY_LEVEL || !IsMe(player))
+            return;
+
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(player->GetAreaId());
+        if (area && area->area_level > 0 && area->area_level < int32(player->GetLevel()))
+            amount = std::max(amount, uint32(sObjectMgr->GetBaseXP(player->GetLevel()) * sWorld->getRate(RATE_XP_EXPLORE)));
+    }
+
+    // RaiseKillXP for a gray mob, following KillRewarder: rate is my share in a group
+    static void GiveGrayXP(Player* player, KillRewarder* rewarder, float rate)
+    {
+        if (!MOBS_MY_LEVEL || !IsMe(player) || !player->IsAlive())
+            return;
+
+        Unit* victim = rewarder->GetVictim();
+        if (!victim || !victim->IsCreature() || !IsGray(player, victim) || rewarder->GetKiller()->GetVehicle()
+            || (victim->GetCharmerOrOwnerGUID().IsPlayer() && !victim->IsVehicle()))
+            return;
+
+        // What it gives to a player of its own level, with everything the core counts in (critters: nothing)
+        uint8 const level = player->GetLevel(), mobLevel = victim->GetLevel();
+        xpAsLevel = mobLevel;
+        double xp = Acore::XP::Gain(player, victim);
+        xpAsLevel = 0;
+
+        float const health = victim->ToCreature()->GetCreatureTemplate()->ModHealth;
+        if (health >= 0.0f && health <= 0.75f)
+            xp *= health;
+
+        ContentLevels const content = GetContentLevelsForMapAndZone(victim->GetMapId(), victim->GetZoneId());
+        xp *= double(Acore::XP::BaseGain(level, level, content)) / Acore::XP::BaseGain(mobLevel, mobLevel, content);
+        if (player->GetGroup())
+            xp *= rate;
+
+        uint32 amount = uint32(xp * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_XP_PCT));
+        if (!amount)
+            return;
+
+        sScriptMgr->OnPlayerGiveXP(player, amount, victim, PlayerXPSource::XPSOURCE_KILL);
+        player->GiveXP(amount, victim);
+        if (Pet* pet = player->GetPet())
+            pet->GivePetXP(player->GetGroup() ? amount / 2 : amount);
+    }
+
     static void RemoveHeirloomXP(Player* player, uint32& amount, AuraType type)
     {
         if (!SAME_XP || !amount || !IsMe(player))
@@ -1440,9 +1601,10 @@ private:
             amount = std::max(1u, uint32(std::lround(amount / bonus)));
     }
 
-    static void GiveExtraMoney(Player* player, uint32 share)
+    // The core gives share itself. worth: what it is to count as before MONEY_MULT
+    static void GiveExtraMoney(Player* player, uint32 share, double worth)
     {
-        uint32 const extra = uint32(share * (MONEY_MULT - 1.0f));
+        uint32 const extra = uint32(std::max(worth * MONEY_MULT - share, 0.0));
         if (!extra || !IsMe(player) || !player->ModifyMoney(int32(extra)))
             return;
 

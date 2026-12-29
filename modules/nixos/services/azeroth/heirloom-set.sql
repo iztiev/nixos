@@ -40,3 +40,36 @@ INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`) VALUE
 (24568, 'ruRU', 'Кольцо Багрового тумана', ''),
 (47345, 'ruRU', 'Уголек Багрового тумана', ''),
 (19983, 'ruRU', 'Жезл Багрового тумана', '');
+
+-- The second set, from level 61. The items above are held back by level 60: the same table gives the stats of all
+-- levels. These only have to stay below the best items from before the raids at 70 and 80. The mask and the robe
+-- could not be stronger, so theirs differ in looks only. The other ring, the trinkets, the wand and the staff stay.
+--   241  spell power       303  spell power, stamina, intellect, resilience       336  the same as 16
+DELETE FROM `item_template` WHERE `entry` IN (50953, 31933, 50950, 47333, 50951, 50246, 50954, 50245, 50952, 50247, 33193);
+INSERT INTO `item_template`
+(`entry`, `class`, `subclass`, `name`, `displayid`, `Quality`, `Flags`, `InventoryType`, `ItemLevel`, `RequiredLevel`, `ScalingStatDistribution`, `ScalingStatValue`, `armor`, `bonding`, `Material`) VALUES
+(50953, 4, 1, 'Tattered Dark Coven Hood',         63842, 7, 134221824,  1, 60, 61,  16, 0x100008, 3, 1, 7),
+(31933, 4, 0, 'Dark Coven Pendant',               39212, 7, 134221824,  2, 60, 61, 332, 0x40000,  0, 1, 3),
+(50950, 4, 1, 'Tattered Dark Coven Shoulderpads', 63846, 7, 134221824,  3, 60, 61, 332, 0x28,     2, 1, 7),
+(47333, 4, 1, 'Tattered Dark Coven Cloak',        59028, 7, 134221824, 16, 60, 61, 332, 0x80001,  1, 1, 7),
+(50951, 4, 1, 'Tattered Dark Coven Robe',         63844, 7, 134221824, 20, 60, 61, 336, 0x100008, 3, 1, 7),
+(50246, 4, 1, 'Tattered Dark Coven Bracers',      63840, 7, 134221824,  9, 60, 61, 306, 0x40020,  2, 1, 7),
+(50954, 4, 1, 'Tattered Dark Coven Gloves',       63841, 7, 134221824, 10, 60, 61,  16, 0x28,     2, 1, 7),
+(50245, 4, 1, 'Tattered Dark Coven Belt',         63839, 7, 134221824,  6, 60, 61,  16, 0x28,     2, 1, 7),
+(50952, 4, 1, 'Tattered Dark Coven Leggings',     63984, 7, 134221824,  7, 60, 61, 241, 0x100008, 3, 1, 7),
+(50247, 4, 1, 'Tattered Dark Coven Slippers',     63845, 7, 134221824,  8, 60, 61, 303, 0x28,     2, 1, 7),
+(33193, 4, 0, 'Dark Coven Band',                  35431, 7, 134221824, 11, 60, 61, 306, 0x40000,  0, 1, 1);
+
+DELETE FROM `item_template_locale` WHERE `ID` IN (50953, 31933, 50950, 47333, 50951, 50246, 50954, 50245, 50952, 50247, 33193);
+INSERT INTO `item_template_locale` (`ID`, `locale`, `Name`, `Description`) VALUES
+(50953, 'ruRU', 'Изорванный капюшон мрачного шабаша', ''),
+(31933, 'ruRU', 'Подвеска мрачного шабаша', ''),
+(50950, 'ruRU', 'Изорванные наплечники мрачного шабаша', ''),
+(47333, 'ruRU', 'Изорванный плащ мрачного шабаша', ''),
+(50951, 'ruRU', 'Изорванное одеяние мрачного шабаша', ''),
+(50246, 'ruRU', 'Изорванные наручи мрачного шабаша', ''),
+(50954, 'ruRU', 'Изорванные перчатки мрачного шабаша', ''),
+(50245, 'ruRU', 'Изорванный пояс мрачного шабаша', ''),
+(50952, 'ruRU', 'Изорванные поножи мрачного шабаша', ''),
+(50247, 'ruRU', 'Изорванные туфли мрачного шабаша', ''),
+(33193, 'ruRU', 'Кольцо мрачного шабаша', '');

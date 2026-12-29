@@ -133,14 +133,14 @@ let
           # Prospecting and milling raise their professions too, for anyone: off by default
           AC_SKILL_CHANCE_PROSPECTING = "1";
           AC_SKILL_CHANCE_MILLING = "1";
-          # Battlegrounds give x1.5 experience like everything else, for anyone
-          AC_RATE_XP_BATTLEGROUND_KILL_AV = "1.5";
-          AC_RATE_XP_BATTLEGROUND_KILL_WSG = "1.5";
-          AC_RATE_XP_BATTLEGROUND_KILL_AB = "1.5";
-          AC_RATE_XP_BATTLEGROUND_KILL_EOTS = "1.5";
-          AC_RATE_XP_BATTLEGROUND_KILL_SOTA = "1.5";
-          AC_RATE_XP_BATTLEGROUND_KILL_IC = "1.5";
-          AC_RATE_XP_BATTLEGROUND_BONUS = "1.5";
+          # Battlegrounds give x2 experience like everything else, for anyone
+          AC_RATE_XP_BATTLEGROUND_KILL_AV = "2";
+          AC_RATE_XP_BATTLEGROUND_KILL_WSG = "2";
+          AC_RATE_XP_BATTLEGROUND_KILL_AB = "2";
+          AC_RATE_XP_BATTLEGROUND_KILL_EOTS = "2";
+          AC_RATE_XP_BATTLEGROUND_KILL_SOTA = "2";
+          AC_RATE_XP_BATTLEGROUND_KILL_IC = "2";
+          AC_RATE_XP_BATTLEGROUND_BONUS = "2";
         } // botBracketEnv;
       };
     };
@@ -336,11 +336,11 @@ in
 
       # For everyone, bots included. The player's own x6 for looted money,
       # quest money, gray items and vendor sales, x5 reputation and x3 honor are in mod.cpp.
-      # The player gets x1.5 with heirlooms too: mod.cpp takes their bonus out. A hunter's pet gets
+      # The player gets x2 with heirlooms too: mod.cpp takes their bonus out. A hunter's pet gets
       # the player's XP times its own rate.
-      XP_KILL_RATE = "1.5";
-      XP_QUEST_RATE = "1.5";
-      XP_EXPLORE_RATE = "1.5";
+      XP_KILL_RATE = "2";
+      XP_QUEST_RATE = "2";
+      XP_EXPLORE_RATE = "2";
       XP_PET_RATE = "1";
       REST_INGAME_RATE = "1.5";
       REST_OFFLINE_TAVERN_RATE = "1.5";

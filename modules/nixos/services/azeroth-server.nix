@@ -206,6 +206,7 @@ let
         install -Dm 0644 ${./azeroth/windfury.sql} modules/mod-double-damage/data/sql/db-world/mod_double_damage_windfury.sql
         install -Dm 0644 ${./azeroth/start-bag.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_start_bag.sql
         install -Dm 0644 ${./azeroth/drakefire.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_drakefire.sql
+        install -Dm 0644 ${./azeroth/mind-flay.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_mind_flay.sql
         install -Dm 0644 ${./azeroth/riding.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_riding.sql
         install -Dm 0644 ${./azeroth/heirlooms.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_heirlooms.sql
         install -Dm 0644 ${./azeroth/heirloom-set.sql} modules/mod-double-damage/data/sql/db-world/zz_double_damage_heirloom_set.sql

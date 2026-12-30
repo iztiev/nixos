@@ -42,8 +42,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -111,8 +113,9 @@ constexpr bool  PROFESSIONS_AT_ONCE = true; // learning any rank of a profession
 constexpr bool  ALL_RACIALS    = true;  // the racial abilities of all races, Horde and Alliance
 constexpr uint32 HEARTHSTONE   = 5;     // its cooldown in minutes; 0 = as it is
 constexpr uint32 CRAFT_COOLDOWN = 60;   // cooldowns of transmutes and other recipes, in minutes: a day or more becomes this, less in proportion (20 hours: 50 minutes); 0 = as they are
-constexpr int32 FOOD_DURATION  = 3;     // elixirs, flasks and food buffs last x3
-constexpr bool  FOOD_SURVIVES  = true;  // and stay after death, for everyone on the server
+constexpr uint32 CONSUMABLE_HOURS = 24; // how long buffs of flasks, elixirs, food, scrolls, long potions, oils, stones, poisons and lures last, and world buffs; 0 = as they are
+constexpr bool  CONSUMABLES_SURVIVE = true; // and they stay after death, for everyone on the server
+constexpr bool  WATER_WALKING_HOLDS = true; // damage doesn't end the potion of water walking, for everyone on the server
 constexpr bool  NO_REAGENTS    = true;  // class spells need no reagents: ankhs, candles, soul shards. Crafting does.
 constexpr bool  NO_SICKNESS    = true;  // no resurrection sickness
 constexpr bool  BREATH         = true;  // endless breath under water
@@ -305,6 +308,102 @@ static bool IsMyName(std::string_view charName)
 static bool IsMe(Unit const* unit)
 {
     return unit && unit->IsPlayer() && IsMyName(unit->GetName());
+}
+
+// Buffs of consumables and world buffs, which last CONSUMABLE_HOURS and outlast death, and the enchantments that
+// consumables put on weapons. Filled at startup from the items, then only read.
+static std::unordered_set<uint32> longBuffs;
+static std::unordered_set<uint32> longEnchants;
+constexpr int32 LONG_BUFF = CONSUMABLE_HOURS * HOUR * IN_MILLISECONDS;
+
+static bool IsLongBuff(Unit const* unit, uint32 spellId)
+{
+    // On my pet too: some food is for pets
+    return CONSUMABLE_HOURS && unit && longBuffs.contains(spellId) && (IsMe(unit) || (unit->IsPet() && IsMe(unit->GetOwner())));
+}
+
+// A buff of 5 minutes or more that only does good: no costumes, soulstones, drinks that lower something
+static bool IsPlainBuff(SpellInfo const* spell)
+{
+    static constexpr AuraType GOOD[] =
+    {
+        SPELL_AURA_PERIODIC_HEAL, SPELL_AURA_MOD_DAMAGE_DONE, SPELL_AURA_MOD_RESISTANCE, SPELL_AURA_REFLECT_SPELLS,
+        SPELL_AURA_MOD_STAT, SPELL_AURA_MOD_INCREASE_HEALTH, SPELL_AURA_WATER_BREATHING, SPELL_AURA_MOD_REGEN,
+        SPELL_AURA_MOD_POWER_REGEN, SPELL_AURA_MOD_ATTACK_POWER, SPELL_AURA_MOD_MELEE_ATTACK_POWER_VERSUS,
+        SPELL_AURA_WATER_WALK, SPELL_AURA_MOD_RANGED_ATTACK_POWER, SPELL_AURA_MOD_RANGED_ATTACK_POWER_VERSUS,
+        SPELL_AURA_MOD_HEALING_DONE, SPELL_AURA_MOD_REPUTATION_GAIN, SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT,
+        SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS, SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_XP_PCT, SPELL_AURA_LINKED
+    };
+
+    if (!spell->IsPositive() || spell->IsPassive() || spell->GetDuration() < 5 * MINUTE * IN_MILLISECONDS)
+        return false;
+
+    bool any = false;
+    for (SpellEffectInfo const& effect : spell->Effects)
+        if (effect.ApplyAuraName != SPELL_AURA_NONE)
+        {
+            if (std::find(std::begin(GOOD), std::end(GOOD), effect.ApplyAuraName) == std::end(GOOD) || effect.CalcValue() < 0)
+                return false;
+            any = true;
+        }
+    return any;
+}
+
+// What an item's spell gives, or what it casts in its turn: food gives its buff while one eats
+static void AddItemSpell(uint32 spellId, bool consumable, uint32 depth = 0)
+{
+    SpellInfo const* spell = sSpellMgr->GetSpellInfo(spellId);
+    if (!spell || depth > 3)
+        return;
+
+    if (consumable && IsPlainBuff(spell))
+        longBuffs.insert(spellId);
+
+    for (SpellEffectInfo const& effect : spell->Effects)
+    {
+        if (effect.Effect == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY && effect.MiscValue > 0)
+            longEnchants.insert(effect.MiscValue);
+        if (effect.TriggerSpell && (effect.Effect == SPELL_EFFECT_TRIGGER_SPELL || effect.ApplyAuraName == SPELL_AURA_PERIODIC_TRIGGER_SPELL))
+            AddItemSpell(effect.TriggerSpell, consumable, depth + 1);
+    }
+}
+
+static void LoadLongBuffs()
+{
+    static constexpr uint32 OTHERS[] =
+    {
+        // Food buffs without the attribute, and elixirs in neither of the two groups
+        18125, 18191, 18192, 18193, 18194, 18222, 22730, 25661, 46687, 25037, 25722, 25804,
+        6512, 7178, 11389, 11407, 12608, 22807, 28489, 28496,
+        22790,                                          // Kreeg's Stout Beatdown: spirit, for a little intellect
+        30550, 30557, 30562, 30567,                     // Redemption of the Fallen, Wrath of the Titans and the other two
+        32096, 32098,                                   // Thrallmar's and Honor Hold's Favor
+        72586, 72588, 72590,                            // Drums of Forgotten Kings and of the Wild, Runescroll of Fortitude
+        // World buffs: Rallying Cry, Warchief's Blessing, Spirit of Zandalar, Songflower, Dire Maul's three,
+        // Darkmoon Faire's fortunes, Blessing of Blackfathom, Traces of Silithyst
+        22888, 16609, 24425, 15366, 22817, 22818, 22820,
+        23735, 23736, 23737, 23738, 23766, 23767, 23768, 23769, 8733, 29534
+    };
+    // Stormchops: sparks that hit whoever is near, all day long
+    static constexpr uint32 NOT[] = { 43730 };
+
+    for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
+        for (_Spell const& use : proto.Spells)
+            if (use.SpellId > 0 && (use.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE || use.SpellTrigger == ITEM_SPELLTRIGGER_ON_NO_DELAY_USE))
+                AddItemSpell(use.SpellId, proto.Class == ITEM_CLASS_CONSUMABLE);
+
+    // Elixirs, flasks, jujus and Zanza's by their groups, food by its attribute: feasts, holidays and what else has no item
+    for (uint32 id = 0; id < sSpellMgr->GetSpellInfoStoreSize(); ++id)
+        if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id))
+            if (spell->GetDuration() >= 5 * MINUTE * IN_MILLISECONDS
+                && (spell->HasAttribute(SPELL_ATTR2_RETAIN_ITEM_CAST)
+                    || sSpellMgr->IsSpellMemberOfSpellGroup(id, SPELL_GROUP_ELIXIR_BATTLE)
+                    || sSpellMgr->IsSpellMemberOfSpellGroup(id, SPELL_GROUP_ELIXIR_GUARDIAN)))
+                longBuffs.insert(id);
+
+    longBuffs.insert(std::begin(OTHERS), std::end(OTHERS));
+    for (uint32 id : NOT)
+        longBuffs.erase(id);
 }
 
 // Selling to vendors. What can be bought or made at will must not pay more, or it would be endless gold:
@@ -835,6 +934,441 @@ static float DamageDone(Unit* attacker)
     return IsMyCaster(player) && !State(player).enhancement ? CASTER_DAMAGE : DAMAGE_DONE;
 }
 
+// Damage per second of a spell, for its tooltip in my interface (IztievUI/Defense.lua asks for it by addon message).
+// One enemy, before its armor and resistances; the average roll, crits included. The core's own functions add spell and
+// attack power, talents, gear and buffs; they want a victim, which is the caster itself, and only read from it. What
+// the core does in code of its own for single spells is repeated here where it depends on the caster alone. Procs
+// (Ignite) and cooldowns are left out. A spell this can't work out has no damage in the answer, and gets no lines.
+class SpellDps
+{
+public:
+    float main = 0.0f;    // damage per second without the periodic part
+    float whole = 0.0f;   // with it; the same as main if the spell has none
+
+    SpellDps(Player* player, SpellInfo const* spell) : me(player)
+    {
+        combo = me->GetComboPoints() ? me->GetComboPoints() : 5; // a finishing move shows its full strength until there are points
+
+        Damage damage = Of(spell, 0);
+        float time = Seconds(spell);
+        if (unknown || time <= 0.0f)
+            return;
+
+        // Channels do nothing else meanwhile, so their ticks are their damage. Bladestorm is one in all but name.
+        constexpr uint32 BLADESTORM = 46924;
+        if (spell->IsChanneled() || spell->Id == BLADESTORM)
+        {
+            damage.direct += damage.periodic;
+            damage.periodic = 0.0f;
+        }
+
+        main = damage.direct * DamageDone(me) / time;
+        whole = (damage.direct + damage.periodic) * DamageDone(me) / time;
+    }
+
+private:
+    struct Damage { float direct = 0.0f, periodic = 0.0f; };
+
+    Player* me;
+    uint8 combo;
+    bool unknown = false;
+
+    // SpellEffectInfo::CalcValue with the average roll
+    float Value(SpellInfo const* spell, uint8 i) const
+    {
+        SpellEffectInfo const& effect = spell->Effects[i];
+        float value = effect.BasePoints;
+        if (effect.RealPointsPerLevel != 0.0f)
+        {
+            int32 level = me->GetLevel();
+            if (spell->MaxLevel > 0)
+                level = std::min(level, int32(spell->MaxLevel));
+            level = std::max(level, int32(spell->BaseLevel)) - int32(std::max(spell->BaseLevel, spell->SpellLevel));
+            value += int32(level * effect.RealPointsPerLevel);
+        }
+        if (effect.DieSides)
+            value += (1 + effect.DieSides) / 2.0f;
+        if (spell->NeedsComboPoints())
+            value += effect.PointsPerComboPoint * combo;
+        return me->ApplyEffectModifiers(spell, i, value);
+    }
+
+    float Bonus(SpellInfo const* spell, uint8 i, float damage, DamageEffectType type) const
+    {
+        return me->SpellDamageBonusDone(me, spell, uint32(std::max(0.0f, damage) + 0.5f), type, i);
+    }
+
+    // Shield block value, less above the soft cap and none above the hard one, each per level
+    float Block(float soft, float hard) const
+    {
+        Unit const* unit = me; // Player hides the function
+        return unit->GetShieldBlockValue(uint32(me->GetLevel() * soft), uint32(me->GetLevel() * hard));
+    }
+
+    float AttackPower(WeaponAttackType type = BASE_ATTACK) const { return me->GetTotalAttackPowerValue(type); }
+
+    // As in the constructor of Spell
+    static WeaponAttackType AttackType(SpellInfo const* spell)
+    {
+        if (spell->DmgClass == SPELL_DAMAGE_CLASS_MELEE)
+            return spell->HasAttribute(SPELL_ATTR3_REQUIRES_OFF_HAND_WEAPON) ? OFF_ATTACK : BASE_ATTACK;
+        if (spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED)
+            return spell->IsRangedWeaponSpell() ? RANGED_ATTACK : BASE_ATTACK;
+        return spell->IsAutoRepeatRangedSpell() ? RANGED_ATTACK : BASE_ATTACK;
+    }
+
+    SpellSchoolMask School(SpellInfo const* spell, WeaponAttackType type) const
+    {
+        if (type == RANGED_ATTACK && (me->IsClass(CLASS_PRIEST, CLASS_CONTEXT_WAND_SCHOOL)
+            || me->IsClass(CLASS_MAGE, CLASS_CONTEXT_WAND_SCHOOL) || me->IsClass(CLASS_WARLOCK, CLASS_CONTEXT_WAND_SCHOOL)))
+            if (Item* wand = me->GetWeaponForAttack(RANGED_ATTACK); wand && wand->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_WAND)
+                return SpellSchoolMask(1 << wand->GetTemplate()->Damage[0].DamageType);
+        return spell->GetSchoolMask();
+    }
+
+    float WithCrits(SpellInfo const* spell, float damage, float chance) const
+    {
+        chance = std::clamp(chance, 0.0f, 100.0f) / 100.0f;
+        // In large numbers, since the core rounds
+        float const crit = Unit::SpellCriticalDamageBonus(me, spell, 100000, nullptr) / 100000.0f;
+        return damage * (1.0f + chance * (crit - 1.0f));
+    }
+
+    static bool IsWeapon(SpellEffectInfo const& effect)
+    {
+        return effect.Effect == SPELL_EFFECT_WEAPON_DAMAGE || effect.Effect == SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL
+            || effect.Effect == SPELL_EFFECT_NORMALIZED_WEAPON_DMG || effect.Effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE;
+    }
+
+    static bool OnMyself(SpellEffectInfo const& effect) { return effect.TargetA.GetTarget() == TARGET_UNIT_CASTER; }
+
+    // One hit, and all ticks of what it leaves behind
+    Damage Of(SpellInfo const* spell, int depth)
+    {
+        Damage damage;
+        WeaponAttackType const type = AttackType(spell);
+        SpellSchoolMask const school = School(spell, type);
+        bool weapon = false;
+
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            SpellEffectInfo const& effect = spell->Effects[i];
+            if (IsWeapon(effect))
+                weapon = true;
+            else if (effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE && !OnMyself(effect))
+                damage.direct += Bonus(spell, i, SchoolDamage(spell, i), SPELL_DIRECT_DAMAGE);
+            else if (effect.Effect == SPELL_EFFECT_HEALTH_LEECH)
+                damage.direct += Bonus(spell, i, Value(spell, i), SPELL_DIRECT_DAMAGE);
+        }
+
+        // 12809: Concussion Blow, a script sets its damage
+        if (spell->Id == 12809)
+            damage.direct = AttackPower() * Value(spell, EFFECT_2) / 100.0f;
+
+        if (weapon)
+            damage.direct += WeaponDamage(spell, type, school);
+        damage.direct = WithCrits(spell, damage.direct, me->SpellDoneCritChance(me, spell, school, type, false));
+
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            SpellEffectInfo const& effect = spell->Effects[i];
+            if (effect.Effect == SPELL_EFFECT_TRIGGER_SPELL || effect.Effect == SPELL_EFFECT_TRIGGER_MISSILE)
+            {
+                Damage const more = Triggered(effect.TriggerSpell, depth);
+                damage.direct += more.direct;
+                damage.periodic += more.periodic;
+            }
+            else if (effect.IsAura())
+                damage.periodic += Ticks(spell, i, depth);
+        }
+
+        return damage;
+    }
+
+    Damage Triggered(uint32 id, int depth)
+    {
+        SpellInfo const* spell = id && depth < 2 ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        return spell ? Of(spell, depth + 1) : Damage();
+    }
+
+    // Spell::EffectSchoolDMG, up to spell power
+    float SchoolDamage(SpellInfo const* spell, uint8 i)
+    {
+        float damage = Value(spell, i);
+        flag96 const& flags = spell->SpellFamilyFlags;
+
+        switch (spell->SpellFamilyName)
+        {
+            case SPELLFAMILY_WARRIOR:
+                if ((flags[1] & 0x200) && spell->GetCategory() == 1209) // Shield Slam
+                {
+                    float const limit = me->HasAura(2565) ? 2.0f : 1.0f; // Shield Block
+                    damage += me->ApplyEffectModifiers(spell, i, Block(24.5f * limit, 34.5f * limit));
+                }
+                else if ((flags[1] & 0x100) || HasScript(spell, "spell_warr_bloodthirst") || HasScript(spell, "era_bloodthirst_vanilla"))
+                    damage *= AttackPower() / 100.0f; // Victory Rush, Bloodthirst
+                else if (spell->Id == 46968) // Shockwave
+                    damage += AttackPower() * std::max(0.0f, Value(spell, EFFECT_2)) / 100.0f;
+                break;
+            case SPELLFAMILY_WARLOCK:
+                // Conflagrate does a share of the Immolate that is on the enemy
+                if (spell->TargetAuraState == AURA_STATE_CONFLAGRATE && spell->Effects[EFFECT_1].Effect)
+                    unknown = true;
+                break;
+            case SPELLFAMILY_DRUID:
+                if ((flags[0] & 0x800000) && spell->SpellVisual[0] == 6587) // Ferocious Bite
+                {
+                    damage += std::min<float>(30.0f, me->GetPower(POWER_ENERGY)) * (AttackPower() / 410.0f + spell->Effects[i].DamageMultiplier);
+                    damage += AttackPower() * combo * 0.07f;
+                }
+                break;
+            case SPELLFAMILY_ROGUE:
+                if (flags[1] & 0x8) // Envenom: by the doses of poison on the enemy
+                    unknown = true;
+                else if (flags[0] & 0x20000) // Eviscerate
+                    damage += AttackPower() * combo * 0.07f + (me->HasAura(37169) ? combo * 40.0f : 0.0f);
+                break;
+            case SPELLFAMILY_HUNTER:
+                if (flags[1] & 0x1) // Steady Shot
+                {
+                    for (uint8 k = 0; k < MAX_ITEM_PROTO_DAMAGES; ++k)
+                        damage += (me->GetWeaponDamageRange(RANGED_ATTACK, MINDAMAGE, k) + me->GetWeaponDamageRange(RANGED_ATTACK, MAXDAMAGE, k)) / 2.0f;
+                    damage += me->GetAmmoDPS() * me->GetAttackTime(RANGED_ATTACK) / 1000.0f;
+                }
+                break;
+            case SPELLFAMILY_PALADIN:
+                if (flags[1] & 0x40000) // Hammer of the Righteous
+                    damage += Value(spell, EFFECT_2) * Weapon(BASE_ATTACK, false, false) * 1000.0f / me->GetAttackTime(BASE_ATTACK);
+                else if (flags[1] & 0x100000) // Shield of Righteousness
+                    damage += (Block(29.5f, 34.5f) + (me->GetAuraEffect(64882, EFFECT_0) ? 225.0f : 0.0f)) * Value(spell, EFFECT_1) / 100.0f;
+                break;
+            default:
+                break;
+        }
+        return damage;
+    }
+
+    static bool HasScript(SpellInfo const* spell, std::string_view name)
+    {
+        auto const bounds = sObjectMgr->GetSpellScriptsBounds(spell->Id);
+        return std::any_of(bounds.first, bounds.second, [name](auto const& script) { return sObjectMgr->GetScriptName(script.second) == name; });
+    }
+
+    // Unit::CalculateDamage with the average roll
+    float Weapon(WeaponAttackType type, bool normalized, bool addTotalPct) const
+    {
+        float sum = 0.0f;
+        for (uint8 k = 0; k < MAX_ITEM_PROTO_DAMAGES; ++k)
+        {
+            float low = 0.0f, high = 0.0f;
+            me->CalculateMinMaxDamage(type, normalized, addTotalPct, low, high, k);
+            sum += (std::max(0.0f, low) + std::max(0.0f, high)) / 2.0f;
+        }
+        return sum;
+    }
+
+    // Spell::EffectWeaponDmg
+    float WeaponDamage(SpellInfo const* spell, WeaponAttackType type, SpellSchoolMask school) const
+    {
+        flag96 const& flags = spell->SpellFamilyFlags;
+        float total = 100.0f, percent = 100.0f, fixed = 0.0f, bonus = 0.0f;
+        bool normalized = spell->Id == 53385; // Divine Storm
+
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            SpellEffectInfo const& effect = spell->Effects[i];
+            if (!IsWeapon(effect))
+                continue;
+            if (effect.Effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE)
+                percent *= Value(spell, i) / 100.0f;
+            else
+                fixed += Value(spell, i);
+            normalized |= effect.Effect == SPELL_EFFECT_NORMALIZED_WEAPON_DMG;
+        }
+
+        switch (spell->SpellFamilyName)
+        {
+            case SPELLFAMILY_ROGUE: // Fan of Knives, Hemorrhage, Ghostly Strike: more with daggers
+                if ((flags[1] & 0x40000) || (flags[0] & 0x6000000))
+                    if (Item* item = me->GetWeaponForAttack(type, true); item && item->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_DAGGER)
+                        total *= 1.5f;
+                break;
+            case SPELLFAMILY_PALADIN:
+                if (spell->Id == 20467) // Judgement of Command
+                    bonus = 0.08f * AttackPower() + 0.13f * me->SpellBaseDamageBonusDone(spell->GetSchoolMask());
+                break;
+            case SPELLFAMILY_SHAMAN: // Lava Lash with Flametongue, in the core and once more in its script
+                if (me->GetAuraEffect(SPELL_AURA_DUMMY, SPELLFAMILY_SHAMAN, 688, EFFECT_0))
+                    total *= 1.25f;
+                if (HasScript(spell, "spell_sha_lava_lash") && me->GetAuraEffect(SPELL_AURA_DUMMY, SPELLFAMILY_SHAMAN, 0x200000, 0, 0))
+                    for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+                        if (spell->Effects[i].Effect == SPELL_EFFECT_DUMMY)
+                            total *= 1.0f + Value(spell, i) / 100.0f;
+                break;
+            case SPELLFAMILY_HUNTER:
+                if (flags[1] & 0x800000) // Kill Shot
+                    bonus = 0.4f * AttackPower(RANGED_ATTACK);
+                break;
+            case SPELLFAMILY_DEATHKNIGHT:
+                if (flags[0] & 0x1) // Plague Strike and its glyph
+                {
+                    if (AuraEffect const* glyph = me->GetAuraEffect(58657, EFFECT_0))
+                        total *= 1.0f + glyph->GetAmount() / 100.0f;
+                }
+                else if (flags[0] & 0x10) // Death Strike and its glyph
+                {
+                    if (AuraEffect const* glyph = me->GetAuraEffect(59336, EFFECT_0))
+                        total *= 1.0f + std::min<int32>(me->GetPower(POWER_RUNIC_POWER), glyph->GetSpellInfo()->Effects[EFFECT_1].CalcValue()) / 100.0f;
+                }
+                else if (flags[1] & 0x20000000) // Rune Strike
+                    bonus = 0.15f * AttackPower();
+                break;
+            default:
+                break;
+        }
+
+        bool const physical = school & SPELL_SCHOOL_MASK_NORMAL;
+        float offHand = 1.0f; // what is left of the off hand's penalty for spells that aren't physical
+        if (!physical && type == OFF_ATTACK)
+            offHand = 0.5f * me->GetTotalAuraMultiplier(SPELL_AURA_MOD_OFFHAND_DAMAGE_PCT, [this](AuraEffect const* aura)
+            {
+                return me->CheckAttackFitToAuraRequirement(OFF_ATTACK, aura);
+            });
+        if (type == OFF_ATTACK && spell->SpellFamilyName == SPELLFAMILY_DEATHKNIGHT)
+            fixed *= 2.0f;
+
+        UnitMods const mod = type == OFF_ATTACK ? UNIT_MOD_DAMAGE_OFFHAND : type == RANGED_ATTACK ? UNIT_MOD_DAMAGE_RANGED : UNIT_MOD_DAMAGE_MAINHAND;
+        float const share = physical ? me->GetPctModifierValue(mod, TOTAL_PCT) : offHand;
+        float const damage = ((Weapon(type, normalized, physical) * offHand + fixed * share) * percent / 100.0f + bonus * share) * total / 100.0f;
+        return me->MeleeDamageBonusDone(me, uint32(std::max(0.0f, damage) + 0.5f), type, spell, school);
+    }
+
+    // All ticks of an aura. Haste makes some shorter and faster alike, so it doesn't change their number.
+    float Ticks(SpellInfo const* spell, uint8 i, int depth)
+    {
+        SpellEffectInfo const& effect = spell->Effects[i];
+        AuraType const aura = AuraType(effect.ApplyAuraName);
+
+        // Living Bomb: the explosion at the end
+        if (aura == SPELL_AURA_DUMMY && spell->SpellFamilyName == SPELLFAMILY_MAGE && (spell->SpellFamilyFlags[1] & 0x20000))
+            return Triggered(uint32(effect.CalcValue()), depth).direct;
+
+        bool const damages = (aura == SPELL_AURA_PERIODIC_DAMAGE || aura == SPELL_AURA_PERIODIC_LEECH) && !OnMyself(effect);
+        if (!damages && aura != SPELL_AURA_PERIODIC_TRIGGER_SPELL)
+            return 0.0f;
+
+        int32 every = effect.Amplitude;
+        if (every <= 0)
+            every = 1000;
+        me->ApplySpellMod(spell->Id, SPELLMOD_ACTIVATION_TIME, every);
+        int32 const lasts = Duration(spell);
+        if (lasts <= 0 || every <= 0)
+            return 0.0f;
+        int32 const count = lasts / every + (spell->HasAttribute(SPELL_ATTR5_EXTRA_INITIAL_PERIOD) ? 1 : 0);
+
+        if (!damages)
+        {
+            Damage const each = Triggered(effect.TriggerSpell, depth);
+            return count * (each.direct + each.periodic);
+        }
+
+        float tick = Bonus(spell, i, Value(spell, i), DOT);
+        if (HasScript(spell, "spell_warr_rend"))
+        {
+            float hit = 0.0f;
+            for (uint8 k = 0; k < MAX_ITEM_PROTO_DAMAGES; ++k)
+                hit += (me->GetWeaponDamageRange(BASE_ATTACK, MINDAMAGE, k) + me->GetWeaponDamageRange(BASE_ATTACK, MAXDAMAGE, k)) / 2.0f;
+            tick += me->ApplyEffectModifiers(spell, i, (hit + AttackPower() * me->GetAttackTime(BASE_ATTACK) / 14000.0f) * 0.2f);
+        }
+        else if (HasScript(spell, "spell_dru_rip"))
+        {
+            for (uint32 idol : { 34241, 60774 }) // Idol of Feral Shadows, Idol of Worship
+                if (AuraEffect const* bonus = me->GetAuraEffect(idol, EFFECT_0))
+                {
+                    tick += combo * bonus->GetAmount();
+                    break;
+                }
+            tick += AttackPower() * combo / 100.0f;
+        }
+        else if (HasScript(spell, "spell_rog_rupture"))
+        {
+            constexpr float PER_COMBO[] = { 0.0f, 0.015f, 0.024f, 0.03f, 0.03428571f, 0.0375f };
+            tick += AttackPower() * PER_COMBO[std::min<uint8>(combo, 5)];
+        }
+        return count * WithCrits(spell, tick, TickCrit(spell));
+    }
+
+    // AuraEffect::CalcPeriodicCritChance: ticks crit only with a talent or a set for it, and Rupture's
+    float TickCrit(SpellInfo const* spell) const
+    {
+        Unit::AuraEffectList const& auras = me->GetAuraEffectsByType(SPELL_AURA_ABILITY_PERIODIC_CRIT);
+        bool const crits = std::any_of(auras.begin(), auras.end(), [spell](AuraEffect const* aura) { return aura->IsAffectedOnSpell(spell); })
+            || (spell->SpellFamilyName == SPELLFAMILY_ROGUE && (spell->SpellFamilyFlags[0] & 0x100000));
+        return crits ? me->SpellDoneCritChance(nullptr, spell, spell->GetSchoolMask(),
+            spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? RANGED_ATTACK : BASE_ATTACK, true) : 0.0f;
+    }
+
+    // Before haste
+    int32 Duration(SpellInfo const* spell) const
+    {
+        int32 lasts = spell->GetDuration();
+        if (lasts > 0 && spell->NeedsComboPoints())
+            lasts += (spell->GetMaxDuration() - lasts) * std::min<int32>(combo, 5) / 5;
+        if (lasts > 0)
+            me->ApplySpellMod(spell->Id, SPELLMOD_DURATION, lasts);
+        return lasts;
+    }
+
+    // What the spell takes of my time
+    float Seconds(SpellInfo const* spell) const
+    {
+        if (spell->HasAttribute(SPELL_ATTR0_ON_NEXT_SWING) || spell->HasAttribute(SPELL_ATTR0_ON_NEXT_SWING_NO_DAMAGE))
+            return me->GetAttackTime(BASE_ATTACK) / 1000.0f;
+        if (spell->IsAutoRepeatRangedSpell())
+            return me->GetAttackTime(RANGED_ATTACK) / 1000.0f;
+
+        float const haste = me->GetFloatValue(UNIT_MOD_CAST_SPEED);
+        float time = spell->CalcCastTime(me);
+        if (spell->IsChanneled() || spell->Id == 46924)
+        {
+            float lasts = Duration(spell);
+            if (me->HasAuraTypeWithAffectMask(SPELL_AURA_PERIODIC_HASTE, spell) || spell->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
+                lasts *= haste;
+            time += std::max(0.0f, lasts);
+        }
+
+        // Spell::TriggerGlobalCooldown
+        int32 global = spell->StartRecoveryTime;
+        if (global >= 1000 && global <= 1500)
+        {
+            me->ApplySpellMod(spell->Id, SPELLMOD_GLOBAL_COOLDOWN, global);
+            if (spell->StartRecoveryCategory == 133 && spell->StartRecoveryTime == 1500 && spell->DmgClass != SPELL_DAMAGE_CLASS_MELEE
+                && spell->DmgClass != SPELL_DAMAGE_CLASS_RANGED && !spell->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT)
+                && !spell->HasAttribute(SPELL_ATTR0_IS_ABILITY))
+                global = int32(global * haste);
+            global = std::clamp(global, 1000, 1500);
+        }
+        return std::max(time, float(global)) / 1000.0f;
+    }
+};
+
+// "IZTDPS\tQ <spell>" from my interface is answered with "IZTDPS\tR <spell> <main> <whole>". An addon message to myself is
+// the client's way to talk to the server; the question comes back to the client as well, hence the letters.
+static void AnswerSpellDps(Player* player, std::string const& message)
+{
+    constexpr std::string_view QUESTION = "IZTDPS\tQ ";
+    if (message.compare(0, QUESTION.size(), QUESTION) != 0 || !IsMe(player))
+        return;
+
+    uint32 const id = uint32(std::strtoul(message.c_str() + QUESTION.size(), nullptr, 10));
+    SpellInfo const* spell = sSpellMgr->GetSpellInfo(id);
+    if (!spell || !player->HasSpell(id))
+        return;
+
+    SpellDps const dps(player, spell);
+    player->Whisper(Acore::StringFormat("IZTDPS\tR {} {:.1f} {:.1f}", id, dps.main, dps.whole), LANG_ADDON, player);
+}
+
 class DoubleDamageUnitScript : public UnitScript
 {
 public:
@@ -844,8 +1378,24 @@ public:
         UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN,
         UNITHOOK_MODIFY_PERIODIC_DAMAGE_AURAS_TICK,
         UNITHOOK_MODIFY_HEAL_RECEIVED,
-        UNITHOOK_ON_BEFORE_ROLL_MELEE_OUTCOME_AGAINST
+        UNITHOOK_ON_BEFORE_ROLL_MELEE_OUTCOME_AGAINST,
+        UNITHOOK_ON_AURA_APPLY
     }) { }
+
+    // For flasks and elixirs that an alchemist can make, the core has just written two hours over what I gave.
+    // While a character loads, its buffs have what was left of them.
+    void OnAuraApply(Unit* unit, Aura* aura) override
+    {
+        if (aura->GetMaxDuration() <= 0 || aura->GetMaxDuration() >= LONG_BUFF || !IsLongBuff(unit, aura->GetId()))
+            return;
+
+        Player const* player = unit->ToPlayer();
+        if (!player || player->GetSession()->PlayerLoading())
+            return;
+
+        aura->SetMaxDuration(LONG_BUFF);
+        aura->SetDuration(LONG_BUFF);
+    }
 
     // Damage to me: reduced at the very end, after armor, block and absorbs
     void OnDamage(Unit* attacker, Unit* victim, uint32& damage) override
@@ -975,8 +1525,32 @@ public:
         PLAYERHOOK_ON_PLAYER_RESURRECT,
         PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
         PLAYERHOOK_ON_AFTER_SPEC_SLOT_CHANGED,
-        PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE
+        PLAYERHOOK_ON_AFTER_UPDATE_ATTACK_POWER_AND_DAMAGE,
+        PLAYERHOOK_ON_BEFORE_SEND_CHAT_MESSAGE,
+        PLAYERHOOK_CAN_APPLY_ENCHANTMENT
     }) { }
+
+    // Oils, stones, poisons and lures: called just before the core reads how long the enchantment lasts. Only a new one
+    // has exactly the time the core gives; what is left of an older one comes by here too, at login and when equipped.
+    bool OnPlayerCanApplyEnchantment(Player* player, Item* item, EnchantmentSlot slot, bool apply, bool applyDuration, bool /*ignoreCondition*/) override
+    {
+        static constexpr uint32 NEW[] = { 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR };
+
+        if (CONSUMABLE_HOURS && apply && applyDuration && slot == TEMP_ENCHANTMENT_SLOT && IsMe(player)
+            && longEnchants.contains(item->GetEnchantmentId(slot)))
+        {
+            uint32 const left = item->GetEnchantmentDuration(slot);
+            if (std::any_of(std::begin(NEW), std::end(NEW), [left](uint32 seconds) { return left == seconds * IN_MILLISECONDS; }))
+                item->SetEnchantmentDuration(slot, LONG_BUFF, player);
+        }
+        return true;
+    }
+
+    void OnPlayerBeforeSendChatMessage(Player* player, uint32& /*type*/, uint32& lang, std::string& message) override
+    {
+        if (lang == LANG_ADDON)
+            AnswerSpellDps(player, message);
+    }
 
     // The self-heal, the threat switch and the taunt are taught at each load and never saved: the core
     // deletes saved spells of another class. It has to be this hook: it comes before the action bars
@@ -2303,7 +2877,7 @@ private:
 
         uint32 const rank = boss->GetCreatureTemplate()->rank;
         return boss->IsDungeonBoss() || boss->isWorldBoss() || rank == CREATURE_ELITE_RARE || rank == CREATURE_ELITE_RAREELITE
-            || std::find(std::begin(MORE_BOSSES), std::end(MORE_BOSSES), boss->GetCreatureTemplate()->Entry) != std::end(MORE_BOSSES);
+            || std::find(std::begin(MORE_BOSSES), std::end(MORE_BOSSES), boss->GetEntry()) != std::end(MORE_BOSSES);
     }
 
     // Junk from the usual fishing loot is rolled again. Where nothing else comes in a few tries, it stays.
@@ -2456,14 +3030,33 @@ private:
         }
     }
 
-    // Bosses that the core doesn't mark as such: Scarlet Commander Mograine, Princess Moira Bronzebeard, Goraluk Anvilcrack
-    static constexpr uint32 MORE_BOSSES[] = { 3976, 8929, 10899 };
+    // Bosses that the core doesn't mark as such. The normal entry covers heroic too.
+    static constexpr uint32 MORE_BOSSES[] =
+    {
+        3976,                                       // Scarlet Commander Mograine
+        7354, 7356,                                 // Razorfen Downs: Ragglesnout, Plaguemaw the Rotting
+        8929, 10076,                                // Princess Moira Bronzebeard, or the priestess in her place
+        9027, 9028, 9029, 9030, 9031, 9032,         // Blackrock Depths' arena
+        10339, 10899, 16042,                        // Blackrock Spire: Gyth, Goraluk Anvilcrack, Lord Valthalak
+        11143,                                      // Postmaster Malown
+        11467, 14506, 14516,                        // Dire Maul: Tsu'zee, Lord Hel'nurath, Scholomance: Death Knight Darkreaver
+        16080, 16097, 16118,                        // the summoned bosses Mor Grayhoof, Isalien, Kormok
+        14682, 14684, 14686, 14690, 14693, 14695,   // Scourge Invasion, in dungeons
+        614682, 614684, 614686, 614690, 614693, 614695,
+        18478,                                      // Avatar of the Martyred, loot in heroic only
+        23682, 23872, 36296,                        // Headless Horseman, Coren Direbrew, Apothecary Hummel
+        24200,                                      // Skarvald; only the last of him and Dalronn has loot
+        26632, 26798, 35451,                        // The Prophet Tharon'ja, Commander Kolurg, The Black Knight
+        29266, 29312, 29313, 29314                  // Violet Hold: Xevozz, Lavanthor, Ichoron, Zuramat
+    };
 
     // Chests that hold a boss's loot
     static constexpr uint32 BOSS_CHESTS[] =
     {
         169243, 179564, 179703, 181366, 361000,         // The Seven, Gordok tribute, Majordomo, Four Horsemen (Vanilla)
+        161495, 181074, 181083,                         // Blackrock Depths' safe and arena, Sothos and Jarien (Stratholme)
         184465, 184849, 185119, 185168, 185169,         // Mechanar, Karazhan's chess, Hellfire Ramparts
+        186648, 186667, 186672, 187021,                 // Zul'Aman's four captives
         187892, 188192,                                 // Ahune
         190586, 193996, 190663, 193597, 191349, 193603, // Halls of Stone, Culling of Stratholme, Oculus
         193426, 193905, 193967,                         // Four Horsemen (WotLK), Malygos
@@ -2474,6 +3067,7 @@ private:
         195631, 195632, 195633, 195635,                 // Trial of the Crusader
         195665, 195666, 195667, 195668, 195669, 195670, 195671, 195672,
         201710, 202212, 202336, 202337,                 // Halls of Reflection
+        201872, 201873, 201874, 201875, 202177, 202178, 202179, 202180, // Icecrown Citadel's Gunship, Alliance and Horde
         201959, 202338, 202339, 202340, 202238, 202239, 202240, 202241 // Icecrown Citadel
     };
 
@@ -2589,22 +3183,6 @@ public:
     }
 };
 
-// Elixirs, flasks and what food leaves behind; not eating and drinking themselves
-static bool IsFoodBuff(SpellInfo const* spell)
-{
-    // Food buffs without the attribute, and elixirs in neither of the two groups
-    static constexpr uint32 OTHERS[] =
-    {
-        18125, 18191, 18192, 18193, 18194, 18222, 22730, 25661, 43730, 46687, 25037, 25722, 25804,
-        6512, 7178, 11374, 11389, 11407, 12608, 22807, 28489, 28496
-    };
-
-    return sSpellMgr->IsSpellMemberOfSpellGroup(spell->Id, SPELL_GROUP_ELIXIR_BATTLE)
-        || sSpellMgr->IsSpellMemberOfSpellGroup(spell->Id, SPELL_GROUP_ELIXIR_GUARDIAN)
-        || std::find(std::begin(OTHERS), std::end(OTHERS), spell->Id) != std::end(OTHERS)
-        || (spell->HasAttribute(SPELL_ATTR2_RETAIN_ITEM_CAST) && spell->GetDuration() >= 5 * MINUTE * IN_MILLISECONDS);
-}
-
 class DoubleDamageAllSpellScript : public AllSpellScript
 {
 public:
@@ -2616,12 +3194,8 @@ public:
 
     void OnCalcMaxDuration(Aura const* aura, int32& maxDuration) override
     {
-        if (FOOD_DURATION == 1 || maxDuration <= 0 || aura->GetType() != UNIT_AURA_TYPE)
-            return;
-
-        Unit const* owner = aura->GetUnitOwner();
-        if (owner && owner->IsPlayer() && IsMe(owner->ToPlayer()) && IsFoodBuff(aura->GetSpellInfo()))
-            maxDuration *= FOOD_DURATION;
+        if (maxDuration > 0 && aura->GetType() == UNIT_AURA_TYPE && IsLongBuff(aura->GetUnitOwner(), aura->GetId()))
+            maxDuration = LONG_BUFF;
     }
 
     // The cooldown has started by now, here and in the client
@@ -2681,8 +3255,8 @@ private:
     }
 };
 
-// Food and elixirs stay after death. At startup, since the core loads the groups of elixirs after
-// its last hook for changing spells.
+// Which buffs last long, and that they stay after death. At startup, since the core loads the groups of elixirs
+// after its last hook for changing spells.
 class DoubleDamageWorldScript : public WorldScript
 {
 public:
@@ -2693,12 +3267,18 @@ public:
         LoadSellPrices();
         CreateSpecTable();
 
-        if (!FOOD_SURVIVES)
-            return;
+        LoadLongBuffs();
 
-        for (uint32 id = 0; id < sSpellMgr->GetSpellInfoStoreSize(); ++id)
-            if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && IsFoodBuff(spell))
-                const_cast<SpellInfo*>(spell)->AttributesEx3 |= SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD;
+        if (CONSUMABLES_SURVIVE)
+            for (uint32 id : longBuffs)
+                if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id))
+                    const_cast<SpellInfo*>(spell)->AttributesEx3 |= SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD;
+
+        // The potion's own spell: Water Walking and Path of Frost of shamans and death knights are others
+        constexpr uint32 POTION_OF_WATER_WALKING = 11319;
+        if (WATER_WALKING_HOLDS)
+            if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(POTION_OF_WATER_WALKING))
+                const_cast<SpellInfo*>(spell)->AuraInterruptFlags &= ~AURA_INTERRUPT_FLAG_TAKE_DAMAGE;
     }
 };
 

@@ -53,16 +53,16 @@
 // Characters, in any case. Filled in by Nix: services.azeroth-server.characters
 constexpr std::string_view CHAR_NAMES[] = { "@characters@" };
 
-constexpr float STATS_MULT     = 2.0f;  // strength, agility, stamina, intellect, buffs included: x2
+constexpr float STATS_MULT     = 2.0f;  // all five stats, buffs included: x2
 constexpr float ARMOR_MULT     = 2.0f;  // armor from gear and buffs: x2
 constexpr float RATING_MULT    = 2.0f;  // ratings: defense, dodge, parry, block, crit, haste and so on
 constexpr float FLAT_BUFF_MULT = 2.0f;  // flat attack power (gear and buffs, e.g. warrior shouts), flat health from buffs, flat mana (gear and buffs)
 constexpr float BLOCK_MULT     = 2.0f;  // shield block value: shield, gear, buffs (the part from strength is already doubled with it)
 constexpr float SPELL_MULT     = 2.0f;  // spell power and healing from gear and buffs, bonuses to single schools too
-constexpr float MANA_REGEN_MULT = 5.0f; // mana per 5 s from gear, buffs, drinks and totems: x5
+constexpr float MANA_REGEN_MULT = 2.0f; // mana per 5 s from gear, buffs, drinks and totems: x2
+constexpr float MANA_REGEN_BOOST = 2.5f; // on top of that and of spirit's x2, for mana alone: x2.5, so x5 in all; 1 = off
 constexpr int32 CASTING_REGEN  = 100;   // mana from spirit goes on for 5 s after a cast too, for every class with mana: this much of it, %; 0 = as it is
 constexpr float MANA_PER_SEC   = 0.02f; // and this part of maximum mana each second, in combat too: 2%; 0 = off
-constexpr float SPIRIT_MULT    = 5.0f;  // spirit, instead of STATS_MULT, for the mana it gives: x5
 constexpr float PENETRATION_MULT = 2.0f; // spell penetration from gear, buffs and talents
 constexpr float DAMAGE_DONE    = 2.0f;  // a warrior's and an enhancement shaman's damage, everywhere: x2; 1 = off
 constexpr float CASTER_DAMAGE  = 2.0f;  // the same for everyone else, pets included, everywhere: x2; 1 = off
@@ -1821,8 +1821,7 @@ private:
     // The stat multiplier that should be in place: from buffs, times ours
     static float WantedStatPct(Player* player, uint8 stat)
     {
-        float const mult = stat == STAT_SPIRIT ? SPIRIT_MULT : STATS_MULT;
-        return mult * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_TOTAL_STAT_PERCENTAGE, [stat](AuraEffect const* aurEff)
+        return STATS_MULT * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_TOTAL_STAT_PERCENTAGE, [stat](AuraEffect const* aurEff)
         {
             return aurEff->GetMiscValue() == stat || aurEff->GetMiscValue() == -1;
         });
@@ -2029,7 +2028,13 @@ private:
                     totems += aurEff->GetAmount() * 5000 / aurEff->GetAmplitude();
 
         int32 const natural = PlayerManaRegen::FromGear(player) - extra + auras + totems;
-        int32 const wanted = int32(std::max(0, natural) * (MANA_REGEN_MULT - 1.0f));
+        // Mana from spirit, per second, as Player::UpdateManaRegen counts it. More spirit instead would also
+        // give more crit and spell power (Molten Armor, Fel Armor and so on). Added flat, so it goes on
+        // while casting as well, as all of it does with CASTING_REGEN at 100.
+        float const spirit = std::sqrt(player->GetStat(STAT_INTELLECT)) * player->OCTRegenMPPerSpirit()
+            * player->GetTotalAuraMultiplierByMiscValue(SPELL_AURA_MOD_POWER_REGEN_PERCENT, POWER_MANA);
+        int32 const wanted = int32(std::max(0, natural) * (MANA_REGEN_MULT * MANA_REGEN_BOOST - 1.0f)
+            + spirit * 5.0f * (MANA_REGEN_BOOST - 1.0f));
         if (wanted == extra)
             return;
 

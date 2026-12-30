@@ -73,7 +73,8 @@ constexpr float DAMAGE_TAKEN   = 1.0f;  // plain multiplier for damage I take, 1
 constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, and what I heal my pet for: x3
 constexpr float HEAL_DONE      = 2.0f;  // healing I do to others, my totems' too: x2
 constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from them goes by HEAL_TAKEN)
-constexpr float CONTROL_TAKEN  = 0.5f;  // how long control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
+constexpr bool  FREE_OF_CONTROL = true; // slows, roots, dazes, stuns, fears, polymorphs and mind control don't work on me (see BLOCKED_AURAS), except in raids
+constexpr float CONTROL_TAKEN  = 0.5f;  // how long other control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
 constexpr float MONEY_MULT     = 6.0f;  // looted money (my share only), quest money and gray items sold on looting, everywhere: x6
@@ -143,7 +144,7 @@ constexpr float SHIELD_SHARE     = 0.57f; // a shield adds 57% of the set's armo
 constexpr float TOUGHNESS        = 1.1f;  // the warrior's talent, +10% armor from gear; counted from level 40
 
 // Characters of any class but warrior: hits don't delay their casts, and knockbacks (which also
-// interrupt casts) don't move them. Interrupts, stuns and silences still work.
+// interrupt casts) don't move them. Interrupts and silences still work, in raids stuns too.
 constexpr bool  STEADY_CASTING   = true;
 
 // Threat I cause (not my pets), for every class: while the switch is on, to tank, and while it is off.
@@ -194,7 +195,23 @@ constexpr RacialForClass MISSING_RACIALS[] =
     { ClassBit(CLASS_WARRIOR) | ClassBit(CLASS_SHAMAN) | ClassBit(CLASS_DRUID),     28730 }  // Arcane Torrent, mana
 };
 
-// What counts as control
+// What FREE_OF_CONTROL blocks. Not what I or friends do: Ice Block stuns the mage, and stealth slows the rogue.
+// Nor the few spells made to ignore immunity, mostly scripted scenes and bosses.
+constexpr AuraType BLOCKED_AURAS[] =
+{
+    SPELL_AURA_MOD_STUN,           // sleeps, incapacitates and freezes too
+    SPELL_AURA_MOD_FEAR,
+    SPELL_AURA_MOD_CONFUSE,        // polymorphs and disorients
+    SPELL_AURA_MOD_CHARM,
+    SPELL_AURA_AOE_CHARM,
+    SPELL_AURA_MOD_POSSESS,
+    SPELL_AURA_MOD_ROOT,
+    SPELL_AURA_MOD_DECREASE_SPEED  // slows, and the daze from hits in the back
+};
+// Tells the core that an immunity is only against enemies; the same number is in enemy-immunity.patch
+constexpr uint32 AGAINST_ENEMIES = 0xFFFFFFFF;
+
+// What counts as control for CONTROL_TAKEN
 constexpr AuraType CONTROL_AURAS[] =
 {
     SPELL_AURA_MOD_STUN,           // sleeps, incapacitates and freezes too
@@ -712,6 +729,7 @@ struct DoubleDamageState : public DataMap::Base
     bool healTick = false;     // the heal being computed is a tick of any other one
     bool healer = false;       // in a healing spec, looked up once a second
     bool enhancement = false;  // a shaman in the enhancement spec, likewise
+    bool freeOfControl = false; // FREE_OF_CONTROL is in effect now
     ObjectGuid selling;        // the item being sold to a vendor in this very update (sellingAt)
     uint32 sellingItem = 0;
     Milliseconds sellingAt = 0ms;
@@ -1007,6 +1025,7 @@ public:
                 player->ApplySpellImmune(0, IMMUNITY_EFFECT, effect, true);
 
         State(player).honorToday = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
+        ResistControl(player);
         ApplyBonuses(player);
         ApplyRacialSkills(player);
         FillBagSlots(player);
@@ -1053,6 +1072,7 @@ public:
         for (uint32 rankSpell : std::exchange(State(player).newRanks, {}))
             CompleteProfession(player, rankSpell);
 
+        ResistControl(player);
         ScaleThreat(player);
         CalmFireTotem(player);
         GiveExtraFromBattleground(player);
@@ -1369,6 +1389,18 @@ public:
     }
 
 private:
+    // Off in raids, back on when I leave. Several entries for one aura would add up, so only on a change.
+    static void ResistControl(Player* player)
+    {
+        Map const* map = player->FindMap();
+        bool const wanted = FREE_OF_CONTROL && map && !map->IsRaid();
+        if (std::exchange(State(player).freeOfControl, wanted) == wanted)
+            return;
+
+        for (AuraType aura : BLOCKED_AURAS)
+            player->ApplySpellImmune(AGAINST_ENEMIES, IMMUNITY_STATE, aura, wanted);
+    }
+
     // The game's own way, which the client knows too: a mask of class spells that need no reagents.
     // Recipes aren't class spells. Glyphs write the mask anew, so it is checked again and again.
     static void FreeFromReagents(Player* player)

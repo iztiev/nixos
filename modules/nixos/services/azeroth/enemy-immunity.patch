@@ -1,0 +1,18 @@
+ApplySpellImmune with the id 0xFFFFFFFF (AGAINST_ENEMIES in mod.cpp): an immunity to auras that leaves my own
+spells, friends' and helpful ones alone. The core's own immunities block those too, e.g. the stun of Ice Block.
+
+diff --git a/src/server/game/Entities/Unit/Unit.cpp b/src/server/game/Entities/Unit/Unit.cpp
+index 7ee3961..be04264 100644
+--- a/src/server/game/Entities/Unit/Unit.cpp
++++ b/src/server/game/Entities/Unit/Unit.cpp
+@@ -10133,6 +10133,10 @@ bool Unit::IsImmunedToSpellEffect(SpellInfo const* spellInfo, uint32 index, Worl
+             SpellImmuneContainer const& list = m_spellImmune[IMMUNITY_STATE];
+             for (SpellImmuneContainer::const_iterator itr = list.begin(); itr != list.end(); ++itr)
+             {
++                // mod-double-damage: AGAINST_ENEMIES. Own spells, friends' and helpful ones still work.
++                if (itr->second == 0xFFFFFFFF && (spellInfo->IsPositive() || caster == this || (caster && IsFriendlyTo(caster))))
++                    continue;
++
+                 if (itr->first == aura && (itr->second != SPELL_AURA_OF_DESPAIR_2 || (spellInfo->Effects[index].MiscValue == POWER_MANA && !CanRestoreMana(spellInfo))))
+                     return true;
+             }

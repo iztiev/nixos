@@ -121,6 +121,9 @@ let
           AC_RESPAWN_DYNAMIC_RATE_GAME_OBJECT = "25";
           # Mobs notice characters from the normal 20 yards at the same level. For everyone, bots too.
           AC_RATE_CREATURE_AGGRO = "1";
+          # Outside dungeons mobs give up this many yards from where they were pulled (normally 30), once nobody
+          # has hit them for 11 to 17 seconds. For everyone, bots too. 0 = only when out of sight.
+          AC_CREATURE_LEASH_RADIUS = "80";
           # Mobs and players in the open world are seen from 120 yards; the project sets 80 for the
           # sake of the bots. Up to 250, but each bot sees further too.
           AC_VISIBILITY_DISTANCE_CONTINENTS = "120";
@@ -195,6 +198,7 @@ let
         # Applied by setup.sh itself, with the project's own core patches
         install -m 0644 ${./azeroth/build-jobs.patch} patches/9000-build-jobs.patch
         install -m 0644 ${./azeroth/starting-skillbars.patch} patches/9001-starting-skillbars.patch
+        install -m 0644 ${./azeroth/enemy-immunity.patch} patches/9002-enemy-immunity.patch
         install -m 0644 ${composePodman} docker-compose.podman.yml
         # Not cp -a: directories from the Nix store are read-only
         install -Dm 0644 ${gameModule} modules/mod-double-damage/src/mod.cpp

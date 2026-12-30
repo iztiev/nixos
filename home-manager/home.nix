@@ -61,6 +61,7 @@
 
     # Media
     yt-dlp
+    mpv
   ]);
 
   # ── Shell ──

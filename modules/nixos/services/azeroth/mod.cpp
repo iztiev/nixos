@@ -76,6 +76,7 @@ constexpr float HEAL_TAKEN     = 3.0f;  // healing I receive, from myself too, a
 constexpr float HEAL_DONE      = 2.0f;  // healing I do to others, my totems' too: x2
 constexpr int32 POTION_MANA    = 5;     // mana from potions: x5 (health from them goes by HEAL_TAKEN)
 constexpr bool  FREE_OF_CONTROL = true; // slows, roots, dazes, stuns, fears, polymorphs and mind control don't work on me (see BLOCKED_AURAS), except in raids
+constexpr bool  KEEP_MOUNT     = true;  // hits and spells of enemies don't take me off my mount, in raids too; the mounts of Ahn'Qiraj stand damage for everyone on the server
 constexpr float CONTROL_TAKEN  = 0.5f;  // how long other control effects on me last (see CONTROL_AURAS), outside dungeons and raids: half; 1 = off
 constexpr float RAGE_TAKEN     = 0.5f;  // rage from hits I take, based on damage BEFORE armor; 0.33 = about a normal tank's
 constexpr int32 RAGE_PER_SEC   = 4;     // extra rage per second in combat, 0 = off
@@ -213,6 +214,17 @@ constexpr AuraType BLOCKED_AURAS[] =
 };
 // Tells the core that an immunity is only against enemies; the same number is in enemy-immunity.patch
 constexpr uint32 AGAINST_ENEMIES = 0xFFFFFFFF;
+
+// Spells of mobs that KEEP_MOUNT blocks as a whole while I ride: they do little else than dismount, and only an
+// immunity to the very spell stops them. The daze from hits in the back is not one: it takes the mount with a
+// second effect besides the slow, and that effect is blocked for all spells (see KeepMount).
+constexpr uint32 DISMOUNTING_SPELLS[] =
+{
+    14890, // Dismounting Blow
+    18395, // Dismounting Shot
+    18396, // Dismounting Blast
+    39157  // Ja'y's Stunning Shot
+};
 
 // What counts as control for CONTROL_TAKEN
 constexpr AuraType CONTROL_AURAS[] =
@@ -829,6 +841,7 @@ struct DoubleDamageState : public DataMap::Base
     bool healer = false;       // in a healing spec, looked up once a second
     bool enhancement = false;  // a shaman in the enhancement spec, likewise
     bool freeOfControl = false; // FREE_OF_CONTROL is in effect now
+    bool keepsMount = false;    // KEEP_MOUNT is in effect now
     ObjectGuid selling;        // the item being sold to a vendor in this very update (sellingAt)
     uint32 sellingItem = 0;
     Milliseconds sellingAt = 0ms;
@@ -1647,6 +1660,7 @@ public:
             CompleteProfession(player, rankSpell);
 
         ResistControl(player);
+        KeepMount(player);
         ScaleThreat(player);
         CalmFireTotem(player);
         GiveExtraFromBattleground(player);
@@ -1973,6 +1987,18 @@ private:
 
         for (AuraType aura : BLOCKED_AURAS)
             player->ApplySpellImmune(AGAINST_ENEMIES, IMMUNITY_STATE, aura, wanted);
+    }
+
+    // Only while I ride: on foot, dazes in raids and costumes, which have the same effect, work as usual
+    static void KeepMount(Player* player)
+    {
+        bool const wanted = KEEP_MOUNT && player->HasMountedAura();
+        if (std::exchange(State(player).keepsMount, wanted) == wanted)
+            return;
+
+        player->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_DISPEL_MECHANIC, wanted);
+        for (uint32 spell : DISMOUNTING_SPELLS)
+            player->ApplySpellImmune(0, IMMUNITY_ID, spell, wanted);
     }
 
     // The game's own way, which the client knows too: a mask of class spells that need no reagents.
@@ -3279,6 +3305,12 @@ public:
         if (WATER_WALKING_HOLDS)
             if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(POTION_OF_WATER_WALKING))
                 const_cast<SpellInfo*>(spell)->AuraInterruptFlags &= ~AURA_INTERRUPT_FLAG_TAKE_DAMAGE;
+
+        // The Qiraji Battle Tanks end with any damage or hostile spell; no other mount that players have does
+        if (KEEP_MOUNT)
+            for (uint32 id : { 25953, 26054, 26055, 26056 })
+                if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id))
+                    const_cast<SpellInfo*>(spell)->AuraInterruptFlags &= ~AURA_INTERRUPT_FLAG_NOT_VICTIM;
     }
 };
 

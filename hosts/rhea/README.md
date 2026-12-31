@@ -238,7 +238,7 @@ azeroth start                # stop, status, logs
 azeroth console              # account create <login> <password>; leave with Ctrl-P Ctrl-Q
 azeroth backup               # also daily at 04:30, the last 14 in ~/Games/azeroth/backups
 azeroth restore ~/Games/azeroth/backups/acore-<date>.tar
-azeroth addons               # ~/Games/azeroth/client-dist/client-addons.zip for the client
+azeroth addons               # pack the client's current addons into ~/Games/azeroth/client-dist/client-addons.zip
 ```
 
 - **Limits:** cores 4-7 (half of the CPU), 10 GB for the world and 4 GB for the database

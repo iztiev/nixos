@@ -15,7 +15,10 @@
 #   azeroth start | stop | status | logs | console
 #   wow                     the tmux session "wow" for these: attach, or create it
 #   azeroth backup | restore <file>
-#   azeroth addons          the client's addons, client-dist/client-addons.zip
+#   azeroth addons          pack the client's addons as they are now, local changes
+#                           included, into client-dist/client-addons.zip, to unzip
+#                           in another World of Warcraft folder. The standard set
+#                           for a first install: fetch-client-addons.sh there.
 # Never `docker compose down -v` in there: it deletes the characters.
 #
 # Rootless Podman, though the scripts are written for Docker. What it takes:
@@ -60,6 +63,7 @@ let
   user = "iztiev";
   uid = "1000";
   root = "/home/${user}/Games/azeroth";
+  client = "/home/${user}/Games/World of Warcraft 3.3.5a";
   hostSecrets = ../../../secrets/hosts + "/${config.networking.hostName}.yaml";
 
   repo = "https://github.com/lathcf/azerothcore-playerbots-docker-automated";
@@ -216,6 +220,25 @@ let
         touch .installed
       }
 
+      # Only reads the client's folder
+      pack_addons() {
+        local client="${client}" zip=$root/client-dist/client-addons.zip count
+        if [ ! -d "$client/Interface/AddOns" ]; then
+          echo "No client addons: $client/Interface/AddOns is missing." >&2
+          exit 1
+        fi
+        mkdir -p "$root/client-dist"
+        cd "$client"
+        echo "Packing $client/Interface/AddOns"
+        echo "Left out: hidden files (.git, .svn, ...), editor and backup leftovers (*~ *.bak *.orig *.rej *.swp *.tmp)"
+        # Under another name first: a failed run leaves the old archive alone
+        rm -f "$zip.tmp"
+        zip -qr "$zip.tmp" Interface/AddOns -x '*/.*' '*~' '*.bak' '*.orig' '*.rej' '*.swp' '*.tmp'
+        mv -f "$zip.tmp" "$zip"
+        count=$(find Interface/AddOns -mindepth 2 -maxdepth 2 -name '*.toc' -printf '%h\n' | sort -u | wc -l)
+        echo "$zip: $(du -h "$zip" | cut -f1), $count addons"
+      }
+
       case "''${1:-}" in
         setup) setup ;;
         start)
@@ -236,10 +259,7 @@ let
           need_installed
           exec "$root/restore.sh" "''${@:2}"
           ;;
-        addons)
-          cd "$root"
-          exec ./fetch-client-addons.sh
-          ;;
+        addons) pack_addons ;;
         status) cd "$ac"; exec docker compose ps -a ;;
         logs) cd "$ac"; exec docker compose logs -f --tail 200 ac-worldserver ;;
         console)
